@@ -36,3 +36,11 @@ export async function sendTelemetry(key: string, installId: string) {
     }),
   });
 }
+export const BUG_REPORT_ENDPOINT = "https://publikhq.com/api/report";
+export function reportBug(details = "") {
+  const url = new URL(BUG_REPORT_ENDPOINT);
+  url.searchParams.set("app", APP_SLUG);
+  if (details) url.searchParams.set("details", details);
+  window.open(url.toString(), "_blank", "noopener,noreferrer");
+}
+export const BUG_REPORT_LABEL = "Report a Bug";

@@ -28,18 +28,24 @@ jobs:
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
       - name: Prepare Web Folder & Tauri Project
+        shell: bash
         run: |
           mkdir -p dist
           cp index.html manifest.json sw.js icon.svg dist/ 2>/dev/null || true
           cp *.png dist/ 2>/dev/null || true
           npm init -y
+          npm pkg set scripts.tauri="tauri"
           npm install -D @tauri-apps/cli@latest
           npx tauri init --app-name "NeuroFlow" --window-title "NeuroFlow" --frontend-dist "../dist" --dev-url "../dist" --ci
+          if [ -f "download (16) (1).png" ]; then
+            npx tauri icon "download (16) (1).png"
+          fi
           node -e '
             const fs = require("fs");
             const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));

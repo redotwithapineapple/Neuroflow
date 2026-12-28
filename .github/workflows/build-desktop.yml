@@ -1,0 +1,61 @@
+name: Build Desktop Apps (Windows, macOS, Linux)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+          - platform: windows-latest
+          - platform: macos-latest
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Prepare Web Folder & Tauri Project
+        run: |
+          mkdir -p dist
+          cp index.html manifest.json sw.js icon.svg dist/ 2>/dev/null || true
+          cp *.png dist/ 2>/dev/null || true
+          npm init -y
+          npm install -D @tauri-apps/cli@latest
+          npx tauri init --app-name "NeuroFlow" --window-title "NeuroFlow" --frontend-dist "../dist" --dev-url "../dist" --ci
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            conf.identifier = "com.neuroflow.app";
+            conf.bundle.active = true;
+            conf.bundle.targets = "all";
+            fs.writeFileSync("src-tauri/tauri.conf.json", JSON.stringify(conf, null, 2));
+          '
+
+      - name: Build Native Desktop Installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v1.0.0
+          releaseName: "NeuroFlow v1.0.0"
+          releaseBody: "Standalone native builds for Windows, macOS, and Linux."
+          releaseDraft: false
+          prerelease: false

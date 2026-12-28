@@ -96,6 +96,183 @@
       #timer-display { font-size: 1.5rem; line-height: 1.75rem; }
     }
 
+    /* ==================== MOBILE POLISH (MAX-WIDTH: 640PX ONLY) ==================== */
+    @media (max-width: 640px) {
+      #app-header {
+        flex-wrap: wrap;
+        row-gap: 0.5rem;
+        column-gap: 0.5rem;
+        padding: 0.625rem 0.75rem 0.25rem;
+      }
+
+      #header-brand {
+        order: 1;
+        gap: 0.45rem;
+      }
+      #header-brand > div:first-child {
+        width: 1.875rem;
+        height: 1.875rem;
+        border-radius: 0.625rem;
+      }
+      #header-brand > div:first-child svg {
+        width: 1rem;
+        height: 1rem;
+      }
+      #header-brand span:first-child {
+        font-size: 0.9375rem;
+      }
+
+      #header-utils {
+        order: 2;
+        gap: 0.25rem;
+      }
+      #wrap-calibrate {
+        display: block;
+      }
+      #header-utils .glass-pill {
+        width: 1.9rem;
+        height: 1.9rem;
+        padding: 0;
+        justify-content: center;
+      }
+      #header-utils .glass-pill svg {
+        width: 0.92rem;
+        height: 0.92rem;
+      }
+      #cal-status-dot {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+      }
+
+      #header-modes {
+        order: 3;
+        flex-basis: 100%;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.15rem;
+        padding: 0.2rem;
+      }
+      #header-modes .mode-btn {
+        width: 100%;
+        text-align: center;
+        padding: 0.375rem 0.25rem;
+        font-size: 0.75rem;
+      }
+
+      /* Single-Row Horizontal Swipeable Activity Sub-Modes */
+      #activity-pills {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        width: calc(100% + 2rem);
+        max-width: calc(100% + 2rem);
+        margin-left: -1rem;
+        margin-right: -1rem;
+        margin-bottom: 0.45rem;
+        padding: 2px 1rem;
+        gap: 0.375rem;
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0%, #000 14px, #000 calc(100% - 14px), transparent 100%);
+      }
+      #activity-pills::-webkit-scrollbar {
+        display: none;
+      }
+      #activity-pills > :first-child {
+        margin-left: auto;
+      }
+      #activity-pills > :last-child {
+        margin-right: auto;
+      }
+
+      #orb-stage {
+        max-height: min(32dvh, 240px);
+      }
+
+      #toast {
+        top: 98px;
+        max-width: calc(100vw - 24px);
+      }
+
+      /* Zero-Clip Compact Mobile Bottom Dock */
+      #app-footer {
+        padding: 0.25rem 0.625rem max(0.625rem, env(safe-area-inset-bottom, 0px));
+      }
+      #bottom-dock {
+        padding: 0.55rem 0.75rem;
+        row-gap: 0.45rem;
+        column-gap: 0.5rem;
+        border-radius: 18px;
+      }
+      #dock-info {
+        flex: 1 1 100%;
+        min-width: 0;
+      }
+      #dock-info > div:last-child {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+      }
+      #dock-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.8125rem;
+      }
+      #dock-subtitle {
+        font-size: 0.6875rem;
+        flex-shrink: 0;
+      }
+      #dock-controls {
+        width: 100%;
+        flex-wrap: nowrap;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      #dock-controls .neural-btn {
+        padding: 0.22rem 0.55rem;
+        font-size: 0.7rem;
+      }
+      #btn-world-trigger {
+        min-width: 0;
+        max-width: 56%;
+        padding: 0.3rem 0.65rem;
+      }
+      #world-current-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #dock-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 0.45rem;
+      }
+      #btn-dock-mixer .kbd-badge {
+        display: none;
+      }
+      #dock-vol-wrap {
+        flex: 1 1 auto;
+        width: auto;
+        max-width: 136px;
+      }
+      #world-popover {
+        max-height: 62dvh;
+        overflow-y: auto;
+      }
+    }
+
+    @media (max-width: 410px) {
+      #wrap-zen {
+        display: none;
+      }
+    }
+
     /* ==================== FROSTED-GLASS SURFACES (STATIC 14PX BLUR) ==================== */
     .glass-surface {
       background: var(--glass-bg);
@@ -428,7 +605,7 @@
     <!-- ==================== TOP HEADER ==================== -->
     <header id="app-header" class="zen-fade w-full px-3 sm:px-6 pt-3 pb-1.5 flex items-center justify-between gap-2 shrink-0">
       <!-- Brand -->
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div id="header-brand" class="flex items-center gap-2.5 shrink-0">
         <div class="w-9 h-9 rounded-xl glass-surface flex items-center justify-center" style="box-shadow: 0 0 20px var(--accent-soft);">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" style="color: var(--accent);">
             <path stroke-linecap="round" stroke-linejoin="round" d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />
@@ -442,7 +619,7 @@
       </div>
 
       <!-- 4 Mental State Tabs -->
-      <nav aria-label="Mental State" class="sanctuary-top-hide glass-surface rounded-full p-1 flex items-center gap-0.5 sm:gap-1 shrink-0">
+      <nav id="header-modes" aria-label="Mental State" class="sanctuary-top-hide glass-surface rounded-full p-1 flex items-center gap-0.5 sm:gap-1 shrink-0">
         <button data-mode="focus" data-hint="Stay locked in on your work" class="mode-btn px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap">Focus</button>
         <button data-mode="relax" data-hint="Slow down and ease tension" class="mode-btn px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap">Relax</button>
         <button data-mode="sleep" data-hint="Deep warm sound for rest" class="mode-btn px-2.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap">Sleep</button>
@@ -450,8 +627,8 @@
       </nav>
 
       <!-- Calibrate + Utility Icons -->
-      <div class="sanctuary-top-hide flex items-center gap-1.5 shrink-0">
-        <div class="tooltip-wrap hidden sm:block">
+      <div id="header-utils" class="sanctuary-top-hide flex items-center gap-1.5 shrink-0">
+        <div id="wrap-calibrate" class="tooltip-wrap hidden sm:block">
           <button id="btn-calibrate" aria-label="Personalize Sound" data-hint="Tune intensity to your brain"
             class="glass-pill px-3 h-9 rounded-full flex items-center gap-1.5 text-xs font-medium text-slate-200 whitespace-nowrap">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: var(--accent);">
@@ -509,7 +686,7 @@
           <div class="tooltip-box">Session Stats <span class="kbd-badge">T</span></div>
         </div>
 
-        <div class="tooltip-wrap">
+        <div id="wrap-zen" class="tooltip-wrap">
           <button id="btn-zen" aria-label="Zen Mode" data-hint="Hide everything except the music" class="glass-pill w-9 h-9 rounded-full flex items-center justify-center text-slate-200">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
@@ -657,7 +834,7 @@
       <!-- Floating Glass Dock -->
       <div id="bottom-dock" class="glass-surface px-3.5 sm:px-4 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2">
         <!-- Session Title & Frequency -->
-        <div class="flex items-center gap-2.5 shrink-0 min-w-0">
+        <div id="dock-info" class="flex items-center gap-2.5 shrink-0 min-w-0">
           <div id="status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-all"></div>
           <div class="min-w-0">
             <div id="dock-title" class="text-sm font-semibold text-white whitespace-nowrap">Focus • Deep Work</div>
@@ -666,7 +843,7 @@
         </div>
 
         <!-- Focus Intensity + Sensory Worlds Trigger -->
-        <div class="sanctuary-dock-hide flex flex-wrap items-center gap-3 shrink-0">
+        <div id="dock-controls" class="sanctuary-dock-hide flex flex-wrap items-center gap-3 shrink-0">
           <div class="flex items-center gap-2">
             <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold hidden sm:inline whitespace-nowrap">Intensity</span>
             <div class="bg-white/5 border border-white/10 rounded-full p-0.5 flex items-center">
@@ -686,7 +863,7 @@
         </div>
 
         <!-- 3D Spatial, Sound Studio, Volume & Sanctuary Toggle -->
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div id="dock-actions" class="flex items-center gap-2.5 shrink-0">
           <button id="btn-spatial" title="Toggle 3D Spatial Drift (Key: 3)" data-hint="Move sound gently around your head"
             class="sanctuary-dock-hide glass-pill px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 whitespace-nowrap">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -700,7 +877,7 @@
             Mixer <span class="kbd-badge">S</span>
           </button>
 
-          <div class="flex items-center gap-2 w-24 sm:w-28">
+          <div id="dock-vol-wrap" class="flex items-center gap-2 w-24 sm:w-28">
             <button id="btn-mute" title="Mute / Unmute (M)" data-hint="Silence or restore the audio" class="text-slate-300 hover:text-white shrink-0">
               <svg id="icon-vol" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14" />
@@ -2657,35 +2834,19 @@
         });
 
         const pills = $('activity-pills'); pills.innerHTML = '';
+        let activePillEl = null;
         modeObj.activities.forEach((act) => {
           const btn = document.createElement('button');
-          btn.className = `glass-pill px-3 py-1.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap ${act.id === state.activity ? 'active' : 'text-slate-300'}`;
+          const isAct = act.id === state.activity;
+          btn.className = `glass-pill px-3 py-1.5 rounded-full text-xs font-medium shrink-0 whitespace-nowrap ${isAct ? 'active' : 'text-slate-300'}`;
           btn.textContent = act.name;
           btn.setAttribute('data-hint', `Switch to ${act.name} sound mix`);
           btn.addEventListener('click', () => { selectActivity(act.id); });
           pills.appendChild(btn);
+          if (isAct) activePillEl = btn;
         });
-
-        const actObj = modeObj.activities.find(a => a.id === state.activity) || modeObj.activities[0];
-        $('dock-title').textContent = state.activeGoal ? `${actObj.name} • ${state.activeGoal}` : `${modeObj.label} • ${actObj.name}`;
-        $('world-current-label').textContent = state.worldName;
-
-        $('icon-play').classList.toggle('hidden', state.isPlaying);
-        $('icon-pause').classList.toggle('hidden', !state.isPlaying);
-        $('status-dot').style.backgroundColor = state.isPlaying ? c.accent : '#64748b';
-        $('status-dot').style.boxShadow = state.isPlaying ? `0 0 10px ${c.accent}` : 'none';
-
-        document.querySelectorAll('.neural-btn').forEach((btn) => {
-          const active = btn.dataset.neural === state.neuralLevel;
-          btn.style.background = active ? c.accent : 'transparent'; btn.style.color = active ? '#ffffff' : '#94a3b8';
-        });
-
-        if (state.calibration && state.calibration.level) {
-          const cap = state.calibration.level.charAt(0).toUpperCase() + state.calibration.level.slice(1);
-          $('cal-status-dot').classList.remove('hidden');
-          $('cal-tooltip').textContent = `Calibrated: ${cap} Intensity`;
-        } else {
-          $('cal-status-dot').classList.add('hidden'); $('cal-tooltip').textContent = 'Personalize Focus Intensity';
+        if (activePillEl && window.innerWidth <= 640) {
+          requestAnimationFrame(() => activePillEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }));
         }
 
         $('btn-spatial').classList.toggle('active', state.spatialDrift);

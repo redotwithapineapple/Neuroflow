@@ -44,7 +44,7 @@ jobs:
             "version": "1.0.0",
             "main": "main.js",
             "scripts": {
-              "dist": "electron-builder --publish always"
+              "dist": "electron-builder --publish never"
             },
             "build": {
               "appId": "com.neuroflow.desktop",
@@ -58,6 +58,17 @@ jobs:
           EOF
 
           npm install -D electron electron-builder
-          npx electron-builder --publish always
+          npx electron-builder --publish never
+
+      - name: Upload Desktop Installers to v1.0.0 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: NeuroFlow v1.0.0
+          body: Standalone native desktop & mobile apps for Windows, macOS, Linux, and Android.
+          files: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

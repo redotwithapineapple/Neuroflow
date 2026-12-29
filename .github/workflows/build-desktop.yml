@@ -42,13 +42,14 @@ jobs:
           npm init -y
           npm pkg set scripts.tauri="tauri"
           npm install -D @tauri-apps/cli@latest
-          npx tauri init --app-name "NeuroFlow" --window-title "NeuroFlow" --frontend-dist "../dist" --dev-url "../dist" --ci
+          npx tauri init --app-name "NeuroFlow" --window-title "NeuroFlow" --frontend-dist "../dist" --dev-url "http://localhost:1420" --ci
           if [ -f "download (16) (1).png" ]; then
             npx tauri icon "download (16) (1).png"
           fi
           node -e '
             const fs = require("fs");
             const conf = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+            delete conf.build.devUrl;
             conf.identifier = "com.neuroflow.app";
             conf.bundle.active = true;
             conf.bundle.targets = "all";

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {
   applyCors,
   getServerConfig,
+  installIdFor,
   provisionInstallOnPublik,
   publikPageUrl,
   readSessionFromReq,
@@ -52,15 +53,23 @@ export default async function handler(req: ReqLike, res: ResLike) {
 
   if (!rec && shouldProvision) {
     const userId = crypto.randomUUID();
-    const installId = crypto.createHash("sha256").update(`nf:${cfg.secret}:${userId}:0`).digest("hex").slice(0, 32);
+    const installId = installIdFor(userId, cfg.secret, 0);
     const inst = await provisionInstallOnPublik(cfg.appToken, installId);
     const key = typeof inst.body?.key === "string" ? inst.body.key : "";
     if (!inst.ok || !key) {
+      const upstreamErrObj =
+        inst.body?.error && typeof inst.body.error === "object"
+          ? (inst.body.error as Record<string, unknown>)
+          : null;
+      const upstreamType = typeof upstreamErrObj?.type === "string" ? upstreamErrObj.type : null;
+      const upstreamMessage = typeof upstreamErrObj?.message === "string" ? upstreamErrObj.message : null;
       return res.status(503).json({
         configured: true,
         state: "unreachable",
         claimed: false,
-        message: "Publik is not reachable right now. Please try again."
+        upstreamStatus: inst.status,
+        upstreamError: upstreamType,
+        message: upstreamMessage || "Publik is not reachable right now. Please try again."
       });
     }
     rec = {

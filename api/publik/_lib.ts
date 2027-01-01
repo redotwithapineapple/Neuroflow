@@ -17,13 +17,18 @@ export interface SessionRecord {
 }
 
 export function getServerConfig() {
-  const appToken = process.env.PUBLIK_APP_TOKEN || "";
-  const secret = process.env.PUBLIK_INSTALL_SECRET || "";
+  const appToken = (process.env.PUBLIK_APP_TOKEN || "").trim();
+  const secret = (process.env.PUBLIK_INSTALL_SECRET || "").trim();
   return {
-    configured: Boolean(appToken && secret && secret.length >= 16),
+    configured: Boolean(appToken.startsWith("pat_") && secret.length >= 32),
     appToken,
     secret
   };
+}
+
+export function installIdFor(userId: string, secret: string, generation = 0): string {
+  const h = crypto.createHmac("sha256", secret).update(`${APP_SLUG}\n${userId}\n${generation}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${"89ab"[parseInt(h[16]!, 16) & 3]}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 function deriveKey(secret: string): Buffer {
@@ -136,12 +141,15 @@ export async function provisionInstallOnPublik(appToken: string, installId: stri
   const res = await fetch(`${PUBLIK_API_BASE}/installs`, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(20_000),
     body: JSON.stringify({
-      app_token: appToken,
+      app_token: appToken.trim(),
       app_slug: APP_SLUG,
       app_version: APP_VERSION,
       os: "web",
-      install_id: installId
+      install_id: installId,
+      disclosure_version: 1,
+      dialects: ["chat_completions"]
     })
   });
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -150,7 +158,8 @@ export async function provisionInstallOnPublik(appToken: string, installId: stri
 
 export async function readWalletFromPublik(apiKey: string) {
   const res = await fetch(`${PUBLIK_API_BASE}/wallet`, {
-    headers: { authorization: `Bearer ${apiKey}` }
+    headers: { authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(15_000)
   });
   const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   return {

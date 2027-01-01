@@ -1,4 +1,4 @@
-name: Build Standalone Android APK
+name: Build Standalone Android APK v2
 
 on:
   workflow_dispatch:
@@ -18,13 +18,17 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Prepare Web Assets & Capacitor
+      - name: Build Web Bundle
         run: |
+          npm ci
+          npm run build
+
+      - name: Prepare Capacitor Android Project
+        run: |
+          rm -rf www android
           mkdir -p www
-          cp index.html manifest.json sw.js icon.svg www/ 2>/dev/null || true
-          cp *.png www/ 2>/dev/null || true
-          npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          cp -r dist/. www/
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "NeuroFlow" "com.neuroflow.app" --web-dir=www
           npx cap add android
           npx cap sync android
@@ -38,5 +42,5 @@ jobs:
       - name: Upload Standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: NeuroFlow-Android-Standalone
+          name: NeuroFlow-Android-v2-Standalone
           path: android/app/build/outputs/apk/debug/app-debug.apk

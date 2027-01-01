@@ -1,0 +1,150 @@
+import crypto from "crypto";
+import {
+  applyCors,
+  getServerConfig,
+  provisionInstallOnPublik,
+  publikPageUrl,
+  readSessionFromReq,
+  readWalletFromPublik,
+  sendTelemetryEvent,
+  setSessionCookie,
+  type SessionRecord
+} from "./_lib";
+
+interface ReqLike {
+  method?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+}
+
+interface ResLike {
+  status: (code: number) => ResLike;
+  json: (body: unknown) => void;
+  setHeader: (k: string, v: string | string[]) => void;
+  end: () => void;
+}
+
+export default async function handler(req: ReqLike, res: ResLike) {
+  applyCors(req, res);
+  if (req.method === "OPTIONS") return res.status(204).end();
+
+  const cfg = getServerConfig();
+  if (!cfg.configured) {
+    return res.status(200).json({
+      configured: false,
+      state: "unconfigured",
+      claimed: false,
+      handle: null,
+      hasPlan: false,
+      remainingPercent: null,
+      prepaidRemainingPercent: null,
+      resetsAt: null,
+      embedUrl: null,
+      claimUrl: null,
+      planEmbedUrl: null,
+      topUpUrl: null,
+      message: "Sign-in & AI Studio are almost ready — add PUBLIK_APP_TOKEN and PUBLIK_INSTALL_SECRET on Vercel."
+    });
+  }
+
+  let rec: SessionRecord | null = readSessionFromReq(req, cfg.secret);
+  const shouldProvision = req.method === "POST" || (req.url || "").includes("provision=1");
+
+  if (!rec && shouldProvision) {
+    const userId = crypto.randomUUID();
+    const installId = crypto.createHash("sha256").update(`nf:${cfg.secret}:${userId}:0`).digest("hex").slice(0, 32);
+    const inst = await provisionInstallOnPublik(cfg.appToken, installId);
+    const key = typeof inst.body?.key === "string" ? inst.body.key : "";
+    if (!inst.ok || !key) {
+      return res.status(503).json({
+        configured: true,
+        state: "unreachable",
+        claimed: false,
+        message: "Publik is not reachable right now. Please try again."
+      });
+    }
+    rec = {
+      userId,
+      installId,
+      key,
+      generation: 0,
+      claimed: false,
+      handle: null,
+      lastTelemetryAt: 0
+    };
+    setSessionCookie(res, rec, cfg.secret);
+  }
+
+  if (!rec) {
+    return res.status(200).json({
+      configured: true,
+      state: "signed_out",
+      claimed: false,
+      handle: null,
+      hasPlan: false,
+      remainingPercent: null,
+      prepaidRemainingPercent: null,
+      resetsAt: null,
+      embedUrl: null,
+      claimUrl: null,
+      planEmbedUrl: null,
+      topUpUrl: null
+    });
+  }
+
+  const wRes = await readWalletFromPublik(rec.key);
+  if (!wRes.ok || !wRes.wallet) {
+    return res.status(200).json({
+      configured: true,
+      state: "unreachable",
+      claimed: rec.claimed,
+      handle: rec.handle,
+      hasPlan: false,
+      remainingPercent: null,
+      prepaidRemainingPercent: null,
+      resetsAt: null,
+      embedUrl: null,
+      claimUrl: null,
+      planEmbedUrl: null,
+      topUpUrl: null,
+      message: "Publik is not reachable. Check your connection."
+    });
+  }
+
+  const w = wRes.wallet;
+  const claimed = w.claim_state === "claimed";
+  const account = (w.account && typeof w.account === "object" ? w.account : {}) as Record<string, unknown>;
+  const handle = typeof account.handle === "string" ? account.handle : rec.handle;
+  const plan = (w.plan && typeof w.plan === "object" ? w.plan : {}) as Record<string, unknown>;
+  const hasPlan = (typeof plan.kind === "string" && plan.kind !== "none") ||
+    (typeof w.prepaid_remaining_percent === "number" && w.prepaid_remaining_percent > 0);
+
+  const now = Date.now();
+  if (claimed && now - rec.lastTelemetryAt > 30 * 60 * 1000) {
+    const evt = rec.lastTelemetryAt === 0 ? "app_opened" : "active_session";
+    rec.lastTelemetryAt = now;
+    void sendTelemetryEvent(rec, evt);
+  }
+  rec.claimed = claimed;
+  rec.handle = handle;
+  setSessionCookie(res, rec, cfg.secret);
+
+  const embedUrl = publikPageUrl(w.embed_url, "/embed/claim/") ??
+    (typeof w.claim_url === "string" ? publikPageUrl(w.claim_url.replace("/claim/", "/embed/claim/"), "/embed/claim/") : null);
+  const planEmbedUrl = publikPageUrl(w.plan_embed_url, "/embed/plan/");
+
+  return res.status(200).json({
+    configured: true,
+    state: claimed ? "claimed" : "sign_in",
+    claimed,
+    handle,
+    hasPlan,
+    remainingPercent: typeof w.remaining_percent === "number" ? w.remaining_percent : null,
+    prepaidRemainingPercent: typeof w.prepaid_remaining_percent === "number" ? w.prepaid_remaining_percent : null,
+    resetsAt: typeof w.resets_at === "string" ? w.resets_at : null,
+    embedUrl,
+    claimUrl: typeof w.claim_url === "string" ? w.claim_url : null,
+    planEmbedUrl,
+    topUpUrl: typeof w.top_up_url === "string" ? w.top_up_url : null
+  });
+}

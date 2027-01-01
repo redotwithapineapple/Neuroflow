@@ -40,6 +40,16 @@ export const BREATHING_PRESETS: BreathingPreset[] = [
       { kind: "inhale", label: "Inhale", durationSec: 5.5 },
       { kind: "exhale", label: "Exhale", durationSec: 5.5 }
     ]
+  },
+  {
+    id: "energizer",
+    name: "Focus Energizer (4-2-4)",
+    subtitle: "Gentle clarity lift between tasks",
+    steps: [
+      { kind: "inhale", label: "Inhale", durationSec: 4 },
+      { kind: "hold", label: "Hold", durationSec: 2 },
+      { kind: "exhale", label: "Exhale", durationSec: 4 }
+    ]
   }
 ];
 

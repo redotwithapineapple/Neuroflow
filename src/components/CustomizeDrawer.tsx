@@ -1,0 +1,521 @@
+import { useState } from "react";
+import { Copy, RotateCcw, Upload, X } from "lucide-react";
+import type {
+  CornerStyle,
+  CustomizationState,
+  DensityStyle,
+  FontStyle,
+  GlassBlurLevel,
+  MotionLevel,
+  UiSoundPack
+} from "../audio/types";
+import { ATMOSPHERE_SCENES, CHIME_VOICES, ORB_STYLES, THEME_PRESETS } from "../data/themes";
+import { decodeThemeShareCode, encodeShareCode, getDefaultCustomization } from "../lib/storage";
+
+interface CustomizeDrawerProps {
+  open: boolean;
+  customization: CustomizationState;
+  isMember: boolean;
+  onClose: () => void;
+  onChange: (next: CustomizationState) => void;
+  onOpenPublik: () => void;
+  onNotify: (msg: string) => void;
+}
+
+type CustomTab = "themes" | "visuals" | "surface" | "sound";
+
+export function CustomizeDrawer({
+  open,
+  customization,
+  isMember,
+  onClose,
+  onChange,
+  onOpenPublik,
+  onNotify
+}: CustomizeDrawerProps) {
+  const [tab, setTab] = useState<CustomTab>("themes");
+  const [importCode, setImportCode] = useState("");
+  const [showImport, setShowImport] = useState(false);
+
+  if (!open) return null;
+
+  const update = (patch: Partial<CustomizationState>) => {
+    onChange({ ...customization, ...patch });
+  };
+
+  const handleCopyTheme = async () => {
+    const code = encodeShareCode("nftheme", customization);
+    try {
+      await navigator.clipboard.writeText(code);
+      onNotify("Theme code copied");
+    } catch {
+      onNotify("Copy blocked by browser");
+    }
+  };
+
+  const handleImportTheme = () => {
+    const decoded = decodeThemeShareCode(importCode);
+    if (!decoded) {
+      onNotify("That theme code wasn't recognized");
+      return;
+    }
+    onChange(decoded);
+    setImportCode("");
+    setShowImport(false);
+    onNotify("Theme imported");
+  };
+
+  return (
+    <div className="backdrop drawer-mode" onClick={onClose}>
+      <aside
+        className="drawer-panel drawer-wide"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Customize Studio"
+      >
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Customize Studio</h2>
+            <p className="panel-subtitle">Tailor themes, orbs, atmosphere, glass &amp; sound feel</p>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close customize">
+            <X size={17} />
+          </button>
+        </div>
+
+        <div className="panel-body">
+          <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+            {(
+              [
+                { id: "themes", label: "Themes" },
+                { id: "visuals", label: "Visuals" },
+                { id: "surface", label: "Surface" },
+                { id: "sound", label: "Sound & Feel" }
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`neural-btn${tab === t.id ? " active" : ""}`}
+                style={{ padding: "8px 6px", fontSize: 12 }}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tab === "themes" && (
+            <>
+              <div className="theme-grid">
+                {THEME_PRESETS.map((theme) => {
+                  const locked = Boolean(theme.memberOnly && !isMember);
+                  const active = !customization.useCustomColors && customization.themeId === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      className={`theme-card${active ? " active" : ""}`}
+                      onClick={() => {
+                        if (locked) {
+                          onNotify("Sign in with publik to unlock this Flow Club theme");
+                          onOpenPublik();
+                          return;
+                        }
+                        update({ themeId: theme.id, useCustomColors: false });
+                      }}
+                    >
+                      <div
+                        className="theme-swatch-bar"
+                        style={{
+                          background: `linear-gradient(135deg, ${theme.gradient[0]} 0%, ${theme.gradient[1]} 55%, ${theme.gradient[2]} 100%)`
+                        }}
+                      >
+                        {locked && <span className="perk-badge">Member</span>}
+                      </div>
+                      <div style={{ padding: "8px 10px" }}>
+                        <div className="world-card-name" style={{ fontSize: 12.5 }}>{theme.name}</div>
+                        <div className="world-card-tagline" style={{ fontSize: 11 }}>{theme.description}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mixer-row">
+                <div className="mixer-row-top">
+                  <div>
+                    <div className="mixer-label">Custom Color Builder</div>
+                    <div className="mixer-desc">Craft your own live obsidian palette</div>
+                  </div>
+                  <button
+                    type="button"
+                    className={`dock-pill-btn${customization.useCustomColors ? " active" : ""}`}
+                    onClick={() => update({ useCustomColors: !customization.useCustomColors })}
+                  >
+                    {customization.useCustomColors ? "Active" : "Enable"}
+                  </button>
+                </div>
+                <div className="color-picker-row">
+                  {(
+                    [
+                      { key: "accent", label: "Accent" },
+                      { key: "accentSecondary", label: "Glow" },
+                      { key: "surfaceTint", label: "Surface" },
+                      { key: "bgBase", label: "Base" },
+                      { key: "orbCore", label: "Orb" }
+                    ] as const
+                  ).map((c) => (
+                    <label key={c.key} className="color-swatch-input">
+                      <input
+                        type="color"
+                        value={customization.customColors[c.key]}
+                        onChange={(e) =>
+                          update({
+                            useCustomColors: true,
+                            customColors: { ...customization.customColors, [c.key]: e.target.value }
+                          })
+                        }
+                      />
+                      <span>{c.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                  <span className="mixer-desc">Sync accents to active pillar</span>
+                  <button
+                    type="button"
+                    className={`dock-pill-btn${customization.syncColorsToPillar ? " active" : ""}`}
+                    onClick={() => update({ syncColorsToPillar: !customization.syncColorsToPillar })}
+                  >
+                    {customization.syncColorsToPillar ? "On" : "Off"}
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === "visuals" && (
+            <>
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Central Orb Style</div>
+                <div className="theme-grid">
+                  {ORB_STYLES.map((orb) => {
+                    const locked = Boolean(orb.memberOnly && !isMember);
+                    return (
+                      <button
+                        key={orb.id}
+                        type="button"
+                        className={`world-card${customization.orbStyle === orb.id ? " active" : ""}`}
+                        onClick={() => {
+                          if (locked) {
+                            onNotify("Sign in with publik to unlock this orb skin");
+                            onOpenPublik();
+                            return;
+                          }
+                          update({ orbStyle: orb.id });
+                        }}
+                      >
+                        <div className="world-card-meta">
+                          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                            <span className="world-card-name" style={{ fontSize: 12.5 }}>{orb.name}</span>
+                            {locked && <span className="perk-badge">Member</span>}
+                          </div>
+                          <div className="world-card-tagline">{orb.desc}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Orb Size</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.orbSize * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range-slider"
+                    min={0.75}
+                    max={1.25}
+                    step={0.05}
+                    value={customization.orbSize}
+                    style={{ ["--pct" as string]: `${Math.round(((customization.orbSize - 0.75) / 0.5) * 100)}%` }}
+                    onChange={(e) => update({ orbSize: parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Glow Intensity</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.glowIntensity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range-slider"
+                    min={0.2}
+                    max={1.5}
+                    step={0.05}
+                    value={customization.glowIntensity}
+                    style={{ ["--pct" as string]: `${Math.round(((customization.glowIntensity - 0.2) / 1.3) * 100)}%` }}
+                    onChange={(e) => update({ glowIntensity: parseFloat(e.target.value) })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Atmosphere Scene</div>
+                <div className="filter-tabs" style={{ flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className={`filter-tab${customization.atmosphereOverride === "auto" ? " active" : ""}`}
+                    onClick={() => update({ atmosphereOverride: "auto" })}
+                  >
+                    Match World
+                  </button>
+                  {ATMOSPHERE_SCENES.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className={`filter-tab${customization.atmosphereOverride === s.id ? " active" : ""}`}
+                      onClick={() => update({ atmosphereOverride: s.id })}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Brightness</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.atmosphereBrightness * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range-slider"
+                    min={0.25}
+                    max={1.4}
+                    step={0.05}
+                    value={customization.atmosphereBrightness}
+                    style={{ ["--pct" as string]: `${Math.round(((customization.atmosphereBrightness - 0.25) / 1.15) * 100)}%` }}
+                    onChange={(e) => update({ atmosphereBrightness: parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div className="mixer-row">
+                  <span className="mixer-label">Motion Intensity</span>
+                  <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                    {(["still", "gentle", "balanced", "vivid"] as MotionLevel[]).map((m) => (
+                      <button key={m} type="button" className={`neural-btn${customization.motionIntensity === m ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ motionIntensity: m })}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <div>
+                  <div className="mixer-label">Note Ripple Rings</div>
+                  <div className="mixer-desc">Soft halos bloom outward on chords &amp; breath cues</div>
+                </div>
+                <button type="button" className={`dock-pill-btn${customization.noteRipples ? " active" : ""}`} onClick={() => update({ noteRipples: !customization.noteRipples })}>
+                  {customization.noteRipples ? "On" : "Off"}
+                </button>
+              </div>
+            </>
+          )}
+
+          {tab === "surface" && (
+            <>
+              <div className="mixer-grid">
+                <div className="mixer-row">
+                  <span className="mixer-label">Glass Blur</span>
+                  <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                    {(["off", "soft", "frosted", "heavy"] as GlassBlurLevel[]).map((b) => (
+                      <button key={b} type="button" className={`neural-btn${customization.glassBlur === b ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ glassBlur: b })}>
+                        {b}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Card Opacity</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.cardOpacity * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range-slider"
+                    min={0.35}
+                    max={0.95}
+                    step={0.05}
+                    value={customization.cardOpacity}
+                    style={{ ["--pct" as string]: `${Math.round(((customization.cardOpacity - 0.35) / 0.6) * 100)}%` }}
+                    onChange={(e) => update({ cardOpacity: parseFloat(e.target.value) })}
+                  />
+                </div>
+                <div className="mixer-row">
+                  <span className="mixer-label">Corner Roundness</span>
+                  <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                    {(["crisp", "balanced", "soft", "pill"] as CornerStyle[]).map((r) => (
+                      <button key={r} type="button" className={`neural-btn${customization.cornerStyle === r ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ cornerStyle: r })}>
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mixer-row">
+                  <span className="mixer-label">Spacing Density</span>
+                  <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                    {(["compact", "comfortable", "spacious"] as DensityStyle[]).map((d) => (
+                      <button key={d} type="button" className={`neural-btn${customization.density === d ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ density: d })}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mixer-row">
+                <span className="mixer-label">Typography</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {([
+                    { id: "sans", label: "Clean Sans" },
+                    { id: "serif", label: "Editorial Serif" },
+                    { id: "mono", label: "Technical Mono" }
+                  ] as { id: FontStyle; label: string }[]).map((f) => (
+                    <button key={f.id} type="button" className={`neural-btn${customization.fontStyle === f.id ? " active" : ""}`} onClick={() => update({ fontStyle: f.id })}>
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <span className="mixer-label">Film Grain</span>
+                  <button type="button" className={`dock-pill-btn${customization.filmGrain ? " active" : ""}`} onClick={() => update({ filmGrain: !customization.filmGrain })}>{customization.filmGrain ? "On" : "Off"}</button>
+                </div>
+                <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <span className="mixer-label">Soft Vignette</span>
+                  <button type="button" className={`dock-pill-btn${customization.softVignette ? " active" : ""}`} onClick={() => update({ softVignette: !customization.softVignette })}>{customization.softVignette ? "On" : "Off"}</button>
+                </div>
+              </div>
+
+              <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <div>
+                  <div className="mixer-label">Zen Minimal HUD</div>
+                  <div className="mixer-desc">Hide extra Hz badges &amp; subtitles for pure calm</div>
+                </div>
+                <button type="button" className={`dock-pill-btn${customization.compactHud ? " active" : ""}`} onClick={() => update({ compactHud: !customization.compactHud })}>{customization.compactHud ? "On" : "Off"}</button>
+              </div>
+            </>
+          )}
+
+          {tab === "sound" && (
+            <>
+              <div className="mixer-row">
+                <span className="mixer-label">UI Sound Pack</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                  {([
+                    { id: "wood", label: "Soft Wood" },
+                    { id: "glass", label: "Glass" },
+                    { id: "analog", label: "Analog" },
+                    { id: "muted", label: "Muted" }
+                  ] as { id: UiSoundPack; label: string }[]).map((p) => (
+                    <button key={p.id} type="button" className={`neural-btn${customization.uiSoundPack === p.id ? " active" : ""}`} onClick={() => update({ uiSoundPack: p.id })}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">UI Tick Volume</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.uiTickVolume * 100)}%</span>
+                  </div>
+                  <input type="range" className="range-slider" min={0} max={1} step={0.05} value={customization.uiTickVolume} style={{ ["--pct" as string]: `${Math.round(customization.uiTickVolume * 100)}%` }} onChange={(e) => update({ uiTickVolume: parseFloat(e.target.value) })} />
+                </div>
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Auto-Fade Speed</span>
+                    <span className="pct-readout tabular-nums" style={{ width: 40 }}>{customization.fadeSpeedSec.toFixed(1)}s</span>
+                  </div>
+                  <input type="range" className="range-slider" min={0.4} max={2.0} step={0.1} value={customization.fadeSpeedSec} style={{ ["--pct" as string]: `${Math.round(((customization.fadeSpeedSec - 0.4) / 1.6) * 100)}%` }} onChange={(e) => update({ fadeSpeedSec: parseFloat(e.target.value) })} />
+                </div>
+              </div>
+
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Session Chime Voice</div>
+                <div className="theme-grid">
+                  {CHIME_VOICES.map((cv) => {
+                    const locked = Boolean(cv.memberOnly && !isMember);
+                    return (
+                      <button
+                        key={cv.id}
+                        type="button"
+                        className={`world-card${customization.chimeVoice === cv.id ? " active" : ""}`}
+                        onClick={() => {
+                          if (locked) {
+                            onNotify("Sign in with publik to unlock this chime voice");
+                            onOpenPublik();
+                            return;
+                          }
+                          update({ chimeVoice: cv.id });
+                        }}
+                      >
+                        <span className="world-card-name" style={{ fontSize: 12.5 }}>{cv.name}</span>
+                        {locked && <span className="perk-badge" style={{ marginLeft: "auto" }}>Member</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <div>
+                  <div className="mixer-label">Keep Screen Awake</div>
+                  <div className="mixer-desc">Prevents display sleep during active focus sessions</div>
+                </div>
+                <button type="button" className={`dock-pill-btn${customization.keepAwake ? " active" : ""}`} onClick={() => update({ keepAwake: !customization.keepAwake })}>{customization.keepAwake ? "On" : "Off"}</button>
+              </div>
+            </>
+          )}
+
+          {showImport && (
+            <div className="mixer-row">
+              <div className="mixer-label">Import Theme Code</div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input className="text-input" placeholder="nftheme:..." value={importCode} onChange={(e) => setImportCode(e.target.value)} />
+                <button type="button" className="btn btn-primary" onClick={handleImportTheme}>Apply</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="panel-footer">
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button type="button" className="btn" onClick={handleCopyTheme}>
+              <Copy size={13} />
+              <span>Copy Code</span>
+            </button>
+            <button type="button" className="btn" onClick={() => setShowImport((v) => !v)}>
+              <Upload size={13} />
+              <span>Import</span>
+            </button>
+          </div>
+          <button type="button" className="btn" onClick={() => { onChange(getDefaultCustomization()); onNotify("Appearance reset"); }}>
+            <RotateCcw size={13} />
+            <span>Reset</span>
+          </button>
+        </div>
+      </aside>
+    </div>
+  );
+}

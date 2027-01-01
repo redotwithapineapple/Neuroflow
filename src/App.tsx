@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Compass } from "lucide-react";
+import { Clock, Compass, Sparkles, X } from "lucide-react";
 import { audioEngine } from "./audio/engine";
 import type {
+  AiJourney,
   BreathingLiveState,
   BreathingPreset,
   CalibrationState,
   CustomMixPreset,
+  CustomizationState,
   EngineParams,
+  FocusPlanState,
   LayerKey,
   LayerMuteSolo,
   MixLevels,
@@ -16,36 +19,55 @@ import type {
 } from "./audio/types";
 import { BREATHING_PRESETS } from "./data/breathing";
 import { getBandName, getSubMode, PILLARS } from "./data/modes";
+import { getThemeById } from "./data/themes";
 import { getWorldById, SENSORY_WORLDS } from "./data/worlds";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLongPressHints } from "./hooks/useLongPressHints";
-import { APP_VERSION } from "./lib/publik";
+import type { ValidatedMoodMix } from "./lib/aiSchemas";
+import {
+  clearBackdropDataUrl,
+  loadBackdropDataUrl,
+  saveBackdropDataUrl
+} from "./lib/backdropDb";
+import {
+  APP_VERSION,
+  fetchPublikStatus,
+  hasStoredPublikSessionFlag,
+  type Publik402Payload,
+  type PublikClientStatus
+} from "./lib/publik";
 import {
   loadPersistedState,
   recordSessionMinutes,
   savePersistedState,
   type PersistedState
 } from "./lib/storage";
-import { AmbientBackdrop } from "./components/AmbientBackdrop";
+import { AiStudioDrawer } from "./components/AiStudioDrawer";
+import { AtmosphereCanvas } from "./components/AtmosphereCanvas";
 import { BreathingModal } from "./components/BreathingModal";
 import { BugReportModal } from "./components/BugReportModal";
 import { CalibrationModal } from "./components/CalibrationModal";
 import { CentralOrb } from "./components/CentralOrb";
+import { CustomizeDrawer } from "./components/CustomizeDrawer";
 import { Header } from "./components/Header";
 import { HintToast } from "./components/HintToast";
 import { MixerDrawer } from "./components/MixerDrawer";
 import { PlayerDock } from "./components/PlayerDock";
+import { PublikModal } from "./components/PublikModal";
 import { SanctuaryOverlay } from "./components/SanctuaryOverlay";
 import { SignalLabModal } from "./components/SignalLabModal";
 import { StatsModal } from "./components/StatsModal";
+import { SubModeBar } from "./components/SubModeBar";
 import { TimerModal, type TimerConfig } from "./components/TimerModal";
 import { WorldsDrawer } from "./components/WorldsDrawer";
-import { SubModeBar } from "./components/SubModeBar";
 
 type OverlayKind =
   | null
   | "mixer"
   | "worlds"
+  | "customize"
+  | "ai"
+  | "publik"
   | "timer"
   | "signal"
   | "breathing"
@@ -53,7 +75,7 @@ type OverlayKind =
   | "stats"
   | "bug";
 
-const EMPTY_MUTE: Record<LayerKey, boolean> = {
+const EMPTY_FLAGS: Record<LayerKey, boolean> = {
   entrainment: false,
   brown: false,
   pinkWhite: false,
@@ -66,12 +88,31 @@ const EMPTY_MUTE: Record<LayerKey, boolean> = {
   subBass: false
 };
 
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return [99, 102, 241];
+  return [
+    parseInt(clean.slice(0, 2), 16) || 99,
+    parseInt(clean.slice(2, 4), 16) || 102,
+    parseInt(clean.slice(4, 6), 16) || 241
+  ];
+}
+
 function formatClock(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
   const mm = Math.floor(s / 60);
   const ss = s % 60;
   return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
 }
+
+const BLUR_PX = { off: "0px", soft: "10px", frosted: "22px", heavy: "36px" };
+const RADIUS_MAP = {
+  crisp: { sm: "6px", md: "8px", lg: "12px" },
+  balanced: { sm: "8px", md: "12px", lg: "16px" },
+  soft: { sm: "10px", md: "14px", lg: "20px" },
+  pill: { sm: "14px", md: "20px", lg: "28px" }
+};
+const DENSITY_MAP = { compact: "0.82", comfortable: "1", spacious: "1.18" };
 
 export default function App() {
   const initialPersisted = useMemo(() => loadPersistedState(), []);
@@ -85,15 +126,15 @@ export default function App() {
   const [activePresetName, setActivePresetName] = useState<string | null>(null);
 
   const [mix, setMix] = useState<MixLevels>({ ...initialWorld.mix });
+  const [undoMixSnapshot, setUndoMixSnapshot] = useState<{ mix: MixLevels; lpfHz: number; beatHz: number } | null>(null);
   const [muteSolo, setMuteSolo] = useState<LayerMuteSolo>({
-    muted: { ...EMPTY_MUTE },
-    soloed: null
+    muted: { ...EMPTY_FLAGS },
+    soloed: null,
+    locked: { ...EMPTY_FLAGS }
   });
   const [beatHz, setBeatHz] = useState(initialWorld.beatHz);
   const [carrierHz, setCarrierHz] = useState(initialWorld.carrierHz);
-  const [neuralLevel, setNeuralLevel] = useState<NeuralEffectLevel>(
-    initialPersisted.calibration.defaultNeuralLevel
-  );
+  const [neuralLevel, setNeuralLevel] = useState<NeuralEffectLevel>(initialPersisted.calibration.defaultNeuralLevel);
   const [lpfHz, setLpfHz] = useState(initialWorld.lpfHz);
   const [binauralBlend, setBinauralBlend] = useState(initialWorld.binauralBlend);
   const [isochronicBlend, setIsochronicBlend] = useState(initialWorld.isochronicBlend);
@@ -101,6 +142,14 @@ export default function App() {
   const [sanctuary, setSanctuary] = useState(false);
   const [overlay, setOverlay] = useState<OverlayKind>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Publik account & AI state
+  const [publikStatus, setPublikStatus] = useState<PublikClientStatus | null>(null);
+  const [publikLoading, setPublikLoading] = useState(false);
+  const [publikPaywall, setPublikPaywall] = useState<Publik402Payload | null>(null);
+  const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
+  const [activeJourney, setActiveJourney] = useState<AiJourney | null>(null);
+  const [focusPlan, setFocusPlan] = useState<FocusPlanState | null>(null);
 
   // Timer state
   const [timerConfig, setTimerConfig] = useState<TimerConfig>({
@@ -113,7 +162,7 @@ export default function App() {
   const [pomoPhase, setPomoPhase] = useState<"focus" | "break">("focus");
   const sessionStartRef = useRef<number | null>(null);
 
-  // Ref-driven breathing pacer (zero per-frame React re-renders)
+  // Ref-driven breathing pacer (zero per-frame React setState)
   const [breathingActive, setBreathingActive] = useState(false);
   const [breathingPreset, setBreathingPreset] = useState<BreathingPreset>(BREATHING_PRESETS[0]);
   const breathingLiveRef = useRef<BreathingLiveState>({
@@ -130,29 +179,105 @@ export default function App() {
   const activePillar = PILLARS[pillarId];
   const activeSubMode = getSubMode(pillarId, subModeId);
   const activeWorld = getWorldById(worldId);
+  const custom = persisted.customization;
+  const activeTheme = getThemeById(custom.themeId);
+  const isMember = Boolean(publikStatus?.claimed);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
     window.setTimeout(() => {
       setToast((curr) => (curr === message ? null : curr));
-    }, 2200);
+    }, 2400);
   }, []);
 
-  // Persist user settings, presets, calibration & stats safely
+  // Load saved AI backdrop image from IndexedDB
+  useEffect(() => {
+    void loadBackdropDataUrl().then((url) => {
+      if (url) setBackdropUrl(url);
+    });
+  }, []);
+
+  // Only check Publik session automatically if the user has previously signed in
+  const refreshPublik = useCallback(async (provision = false) => {
+    setPublikLoading(true);
+    try {
+      const next = await fetchPublikStatus(provision);
+      setPublikStatus(next);
+    } finally {
+      setPublikLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasStoredPublikSessionFlag()) {
+      void refreshPublik(false);
+    }
+  }, [refreshPublik]);
+
+  // Persist user settings, presets, favorites, customization & stats safely
   useEffect(() => {
     savePersistedState(persisted);
   }, [persisted]);
 
-  // Apply dynamic CSS theme variables for active pillar
+  // Compute active theme + pillar palette smoothly
+  const resolvedVisuals = useMemo(() => {
+    const sync = custom.syncColorsToPillar;
+    const baseHex = custom.useCustomColors ? custom.customColors.bgBase : activeTheme.bgBase;
+    const surfaceHex = custom.useCustomColors ? custom.customColors.surfaceTint : activeTheme.surfaceTint;
+    const accentHex = custom.useCustomColors
+      ? custom.customColors.accent
+      : sync
+        ? activePillar.colors.accent
+        : activeTheme.accent;
+    const accent2Hex = custom.useCustomColors
+      ? custom.customColors.accentSecondary
+      : sync
+        ? activePillar.colors.accentSecondary
+        : activeTheme.accentSecondary;
+    const orbCoreHex = custom.useCustomColors ? custom.customColors.orbCore : activeTheme.orbCore;
+    const rgb = hexToRgb(accentHex);
+    const orbPalette: [[number, number, number], [number, number, number], [number, number, number]] =
+      custom.useCustomColors
+        ? [hexToRgb(accentHex), hexToRgb(accent2Hex), hexToRgb(orbCoreHex)]
+        : sync
+          ? activeWorld.orbPalette
+          : activeTheme.orbPalette;
+    return { baseHex, surfaceHex, accentHex, accent2Hex, orbCoreHex, rgb, orbPalette };
+  }, [custom, activeTheme, activePillar.colors, activeWorld.orbPalette]);
+
+  // Apply dynamic CSS variables smoothly
   useEffect(() => {
     const root = document.documentElement;
-    const { accent, accentSecondary, soft, glow, rgb } = activePillar.colors;
-    root.style.setProperty("--accent", accent);
-    root.style.setProperty("--accent-2", accentSecondary);
-    root.style.setProperty("--accent-soft", soft);
-    root.style.setProperty("--accent-glow", glow);
-    root.style.setProperty("--accent-rgb", rgb.join(", "));
-  }, [activePillar]);
+    const sr = hexToRgb(resolvedVisuals.surfaceHex);
+    root.style.setProperty("--bg-base", resolvedVisuals.baseHex);
+    root.style.setProperty("--surface-tint", resolvedVisuals.surfaceHex);
+    root.style.setProperty("--accent", resolvedVisuals.accentHex);
+    root.style.setProperty("--accent-2", resolvedVisuals.accent2Hex);
+    root.style.setProperty("--orb-core", resolvedVisuals.orbCoreHex);
+    root.style.setProperty("--accent-rgb", resolvedVisuals.rgb.join(", "));
+    root.style.setProperty("--accent-soft", `rgba(${resolvedVisuals.rgb.join(", ")}, 0.24)`);
+    root.style.setProperty("--accent-glow", `rgba(${hexToRgb(resolvedVisuals.accent2Hex).join(", ")}, 0.44)`);
+    root.style.setProperty("--glass-blur", BLUR_PX[custom.glassBlur]);
+    root.style.setProperty("--glass-opacity", String(custom.cardOpacity));
+    root.style.setProperty("--glass-bg", `rgba(${sr.join(", ")}, ${custom.cardOpacity})`);
+    root.style.setProperty("--glass-bg-strong", `rgba(${sr.join(", ")}, ${Math.min(0.96, custom.cardOpacity + 0.18)})`);
+    const rad = RADIUS_MAP[custom.cornerStyle];
+    root.style.setProperty("--radius-sm", rad.sm);
+    root.style.setProperty("--radius-md", rad.md);
+    root.style.setProperty("--radius-lg", rad.lg);
+    root.style.setProperty("--density-pad", DENSITY_MAP[custom.density]);
+    root.style.setProperty(
+      "--font-active",
+      custom.fontStyle === "serif"
+        ? "var(--font-serif)"
+        : custom.fontStyle === "mono"
+          ? "var(--font-mono)"
+          : "var(--font-sans)"
+    );
+  }, [resolvedVisuals, custom.glassBlur, custom.cardOpacity, custom.cornerStyle, custom.density, custom.fontStyle]);
+
+  const activeAtmosphere =
+    custom.atmosphereOverride === "auto" ? activeWorld.atmosphere : custom.atmosphereOverride;
 
   const currentParams: EngineParams = useMemo(
     () => ({
@@ -160,7 +285,10 @@ export default function App() {
       muteSolo,
       beatHz,
       carrierHz,
+      rootHz: activeWorld.rootHz,
+      noteCadenceMs: activeWorld.noteCadenceMs,
       neuralLevel,
+      amDepthScale: activeWorld.amDepthScale ?? 1,
       binauralBlend,
       isochronicBlend,
       lpfHz,
@@ -175,38 +303,63 @@ export default function App() {
       spatialDrift: persisted.prefs.spatialDrift,
       masterVolume: persisted.prefs.masterVolume,
       muted,
-      uiSounds: persisted.prefs.uiSounds
+      uiSounds: persisted.prefs.uiSounds,
+      uiSoundPack: custom.uiSoundPack,
+      uiTickVolume: custom.uiTickVolume,
+      chimeVoice: custom.chimeVoice,
+      fadeSpeedSec: custom.fadeSpeedSec
     }),
     [
       mix,
       muteSolo,
       beatHz,
       carrierHz,
+      activeWorld,
+      activeSubMode.bowlMode,
       neuralLevel,
       binauralBlend,
       isochronicBlend,
       lpfHz,
-      activeWorld,
-      activeSubMode.bowlMode,
       persisted.calibration.warmthBias,
       persisted.calibration.musicDensity,
       persisted.prefs.spatialDrift,
       persisted.prefs.masterVolume,
       persisted.prefs.uiSounds,
+      custom.uiSoundPack,
+      custom.uiTickVolume,
+      custom.chimeVoice,
+      custom.fadeSpeedSec,
       muted
     ]
   );
 
+  // Smooth ~1.1s crossfade for world/pillar switches; snappy ramps for slider drags
   useEffect(() => {
-    audioEngine.applyParams(currentParams, 0.35);
-  }, [currentParams]);
+    audioEngine.applyParams(currentParams, isPlaying ? Math.max(0.45, custom.fadeSpeedSec * 0.65) : 0.2);
+  }, [currentParams, isPlaying, custom.fadeSpeedSec]);
+
+  const markWorldVisited = useCallback((id: string) => {
+    setPersisted((prev) => ({
+      ...prev,
+      recentWorlds: [id, ...prev.recentWorlds.filter((w) => w !== id)].slice(0, 10),
+      visitedWorlds: prev.visitedWorlds.includes(id)
+        ? prev.visitedWorlds
+        : [...prev.visitedWorlds, id].slice(0, 64)
+    }));
+  }, []);
 
   const applyWorld = useCallback(
     (world: SensoryWorld, keepCurrentSubMode = false) => {
       setWorldId(world.id);
       setActivePresetName(null);
-      setMix({ ...world.mix });
-      setMuteSolo({ muted: { ...EMPTY_MUTE }, soloed: null });
+      markWorldVisited(world.id);
+      setMix((prev) => {
+        const next = { ...world.mix };
+        (Object.keys(next) as LayerKey[]).forEach((k) => {
+          if (muteSolo.locked[k]) next[k] = prev[k];
+        });
+        return next;
+      });
       setLpfHz(world.lpfHz);
       setBinauralBlend(world.binauralBlend);
       setIsochronicBlend(world.isochronicBlend);
@@ -216,56 +369,39 @@ export default function App() {
         setBeatHz(world.beatHz);
         setCarrierHz(world.carrierHz);
         const sub = getSubMode(world.pillar, world.subMode);
-        if (sub.defaultNeuralLevel) {
-          setNeuralLevel(sub.defaultNeuralLevel);
-        }
+        if (sub.defaultNeuralLevel) setNeuralLevel(sub.defaultNeuralLevel);
       }
       audioEngine.playModeClick();
     },
-    []
+    [markWorldVisited, muteSolo.locked]
   );
 
   const selectPillar = useCallback(
     (id: PillarId) => {
       const targetPillar = PILLARS[id];
       const sub = targetPillar.subModes[0];
+      const defaultWorld = getWorldById(sub.defaultWorldId);
       setPillarId(id);
       setSubModeId(sub.id);
       setBeatHz(sub.beatHz);
       setCarrierHz(sub.carrierHz);
       setNeuralLevel(sub.defaultNeuralLevel ?? persisted.calibration.defaultNeuralLevel);
-      const defaultWorld = getWorldById(sub.defaultWorldId);
-      setWorldId(defaultWorld.id);
-      setActivePresetName(null);
-      setMix({ ...defaultWorld.mix });
-      setMuteSolo({ muted: { ...EMPTY_MUTE }, soloed: null });
-      setLpfHz(defaultWorld.lpfHz);
-      setBinauralBlend(defaultWorld.binauralBlend);
-      setIsochronicBlend(defaultWorld.isochronicBlend);
-      audioEngine.playModeClick();
+      applyWorld(defaultWorld, true);
     },
-    [persisted.calibration.defaultNeuralLevel]
+    [persisted.calibration.defaultNeuralLevel, applyWorld]
   );
 
   const selectSubMode = useCallback(
     (subId: string) => {
       const sub = getSubMode(pillarId, subId);
+      const nextWorld = getWorldById(sub.defaultWorldId);
       setSubModeId(sub.id);
       setBeatHz(sub.beatHz);
       setCarrierHz(sub.carrierHz);
-      if (sub.defaultNeuralLevel) {
-        setNeuralLevel(sub.defaultNeuralLevel);
-      }
-      const nextWorld = getWorldById(sub.defaultWorldId);
-      setWorldId(nextWorld.id);
-      setActivePresetName(null);
-      setMix({ ...nextWorld.mix });
-      setLpfHz(nextWorld.lpfHz);
-      setBinauralBlend(nextWorld.binauralBlend);
-      setIsochronicBlend(nextWorld.isochronicBlend);
-      audioEngine.playModeClick();
+      if (sub.defaultNeuralLevel) setNeuralLevel(sub.defaultNeuralLevel);
+      applyWorld(nextWorld, true);
     },
-    [pillarId]
+    [pillarId, applyWorld]
   );
 
   const flushSessionStats = useCallback(() => {
@@ -282,7 +418,7 @@ export default function App() {
 
   const togglePlay = useCallback(async () => {
     if (isPlaying) {
-      audioEngine.pause();
+      audioEngine.pause(custom.fadeSpeedSec);
       audioEngine.setWakeLock(false);
       flushSessionStats();
       setIsPlaying(false);
@@ -290,11 +426,10 @@ export default function App() {
       sessionStartRef.current = Date.now();
       setIsPlaying(true);
       await audioEngine.play(currentParams);
-      audioEngine.setWakeLock(true);
+      if (custom.keepAwake) void audioEngine.setWakeLock(true);
     }
-  }, [isPlaying, currentParams, flushSessionStats]);
+  }, [isPlaying, currentParams, flushSessionStats, custom.fadeSpeedSec, custom.keepAwake]);
 
-  // Step through worlds via MediaSession prev/next
   const stepWorld = useCallback(
     (dir: -1 | 1) => {
       const idx = SENSORY_WORLDS.findIndex((w) => w.id === worldId);
@@ -304,7 +439,24 @@ export default function App() {
     [worldId, applyWorld]
   );
 
-  // Sync MediaSession lock-screen metadata and controls
+  const surpriseWorld = useCallback(() => {
+    const others = SENSORY_WORLDS.filter((w) => w.id !== worldId);
+    const chosen = others[Math.floor(Math.random() * others.length)] ?? SENSORY_WORLDS[0];
+    applyWorld(chosen);
+    showToast(`Drifted into ${chosen.name}`);
+  }, [worldId, applyWorld, showToast]);
+
+  const toggleFavorite = useCallback((id: string) => {
+    setPersisted((prev) => {
+      const exists = prev.favorites.includes(id);
+      return {
+        ...prev,
+        favorites: exists ? prev.favorites.filter((f) => f !== id) : [id, ...prev.favorites].slice(0, 60)
+      };
+    });
+  }, []);
+
+  // MediaSession lock-screen controls
   useEffect(() => {
     audioEngine.updateMediaSession(
       activePresetName ?? activeWorld.name,
@@ -312,37 +464,68 @@ export default function App() {
       activeSubMode.name,
       isPlaying,
       {
-        onPlay: () => {
-          if (!isPlaying) togglePlay();
-        },
-        onPause: () => {
-          if (isPlaying) togglePlay();
-        },
+        onPlay: () => { if (!isPlaying) void togglePlay(); },
+        onPause: () => { if (isPlaying) void togglePlay(); },
         onPrevWorld: () => stepWorld(-1),
         onNextWorld: () => stepWorld(1)
       }
     );
-  }, [
-    activePresetName,
-    activeWorld.name,
-    activePillar.label,
-    activeSubMode.name,
-    isPlaying,
-    togglePlay,
-    stepWorld
-  ]);
+  }, [activePresetName, activeWorld.name, activePillar.label, activeSubMode.name, isPlaying, togglePlay, stepWorld]);
 
-  // Session timer & Pomodoro auto-transition
+  // Apply an AI Journey phase smoothly
+  const applyJourneyPhase = useCallback(
+    (journey: AiJourney, phaseIdx: number) => {
+      const phase = journey.phases[phaseIdx];
+      if (!phase) return;
+      const world = getWorldById(phase.worldId);
+      setPillarId(phase.pillar);
+      setSubModeId(phase.subMode);
+      setWorldId(world.id);
+      setBeatHz(phase.beatHz);
+      setNeuralLevel(phase.neuralLevel);
+      setMix({ ...phase.mix });
+      setActivePresetName(`${journey.title} · ${phase.label}`);
+      audioEngine.playChime("start");
+      showToast(`Phase ${phaseIdx + 1}: ${phase.label}`);
+    },
+    [showToast]
+  );
+
+  // Session timer, Pomodoro & AI Journey progression
   useEffect(() => {
     if (!isPlaying) return;
     const id = window.setInterval(() => {
+      if (activeJourney) {
+        setActiveJourney((prev) => {
+          if (!prev) return null;
+          const phase = prev.phases[prev.activePhaseIndex];
+          const nextElapsed = prev.phaseElapsedSec + 1;
+          if (nextElapsed >= phase.durationMin * 60) {
+            if (prev.activePhaseIndex < prev.phases.length - 1) {
+              const nextIdx = prev.activePhaseIndex + 1;
+              const updated = { ...prev, activePhaseIndex: nextIdx, phaseElapsedSec: 0 };
+              window.setTimeout(() => applyJourneyPhase(updated, nextIdx), 0);
+              return updated;
+            }
+            audioEngine.playChime("end");
+            audioEngine.pause(custom.fadeSpeedSec);
+            audioEngine.setWakeLock(false);
+            flushSessionStats();
+            setIsPlaying(false);
+            showToast("Journey complete");
+            return null;
+          }
+          return { ...prev, phaseElapsedSec: nextElapsed };
+        });
+        return;
+      }
+
       setElapsedSec((prev) => {
         const next = prev + 1;
         if (timerConfig.mode === "countdown") {
-          const target = timerConfig.countdownMins * 60;
-          if (next >= target) {
+          if (next >= timerConfig.countdownMins * 60) {
             audioEngine.playChime("end");
-            audioEngine.pause();
+            audioEngine.pause(custom.fadeSpeedSec);
             audioEngine.setWakeLock(false);
             flushSessionStats();
             setIsPlaying(false);
@@ -350,8 +533,7 @@ export default function App() {
             return 0;
           }
         } else if (timerConfig.mode === "pomodoro") {
-          const limit =
-            (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
+          const limit = (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
           if (next >= limit) {
             audioEngine.playChime(pomoPhase === "focus" ? "end" : "start");
             const nextPhase = pomoPhase === "focus" ? "break" : "focus";
@@ -364,9 +546,9 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPlaying, timerConfig, pomoPhase, flushSessionStats, showToast]);
+  }, [isPlaying, timerConfig, pomoPhase, activeJourney, custom.fadeSpeedSec, flushSessionStats, showToast, applyJourneyPhase]);
 
-  // Guided breathing pacer loop (pure ref updates, zero per-frame React setState)
+  // Ref-driven breathing pacer loop
   useEffect(() => {
     if (!breathingActive) {
       breathingLiveRef.current.active = false;
@@ -380,36 +562,30 @@ export default function App() {
     let cycle = 1;
     let stepStart = performance.now();
     let lastCueIdx = -1;
-
     breathingLiveRef.current.active = true;
 
     const tick = (now: number) => {
       const step = steps[stepIdx];
-      const elapsedSecStep = (now - stepStart) / 1000;
-      const progress = Math.min(1, elapsedSecStep / Math.max(0.1, step.durationSec));
-
+      const elapsedStep = (now - stepStart) / 1000;
+      const progress = Math.min(1, elapsedStep / Math.max(0.1, step.durationSec));
       if (stepIdx !== lastCueIdx) {
         lastCueIdx = stepIdx;
-        if (persisted.prefs.breathingCueAudio) {
-          audioEngine.playBreathCue(step.kind);
-        }
+        if (persisted.prefs.breathingCueAudio) audioEngine.playBreathCue(step.kind);
       }
-
-      let scale = 1;
       const eased = 0.5 - Math.cos(progress * Math.PI) * 0.5;
-      if (step.kind === "inhale") scale = 0.84 + eased * 0.4;
-      else if (step.kind === "hold") scale = 1.24;
-      else if (step.kind === "exhale") scale = 1.24 - eased * 0.4;
-      else scale = 0.84;
+      const scale =
+        step.kind === "inhale" ? 0.84 + eased * 0.38 :
+        step.kind === "hold" ? 1.22 :
+        step.kind === "exhale" ? 1.22 - eased * 0.38 : 0.84;
 
       breathingLiveRef.current.phase = step.kind;
       breathingLiveRef.current.label = step.label;
       breathingLiveRef.current.progress = progress;
       breathingLiveRef.current.scale = scale;
-      breathingLiveRef.current.remainingSec = Math.max(0, step.durationSec - elapsedSecStep);
+      breathingLiveRef.current.remainingSec = Math.max(0, step.durationSec - elapsedStep);
       breathingLiveRef.current.cycle = cycle;
 
-      if (elapsedSecStep >= step.durationSec) {
+      if (elapsedStep >= step.durationSec) {
         stepIdx = (stepIdx + 1) % steps.length;
         if (stepIdx === 0) cycle += 1;
         stepStart = now;
@@ -436,6 +612,8 @@ export default function App() {
       onToggleMixer: () => setOverlay((o) => (o === "mixer" ? null : "mixer")),
       onToggleBreathing: () => setOverlay((o) => (o === "breathing" ? null : "breathing")),
       onToggleSignalLab: () => setOverlay((o) => (o === "signal" ? null : "signal")),
+      onToggleCustomize: () => setOverlay((o) => (o === "customize" ? null : "customize")),
+      onToggleAiStudio: () => setOverlay((o) => (o === "ai" ? null : "ai")),
       onEscape: () => {
         if (overlay !== null) setOverlay(null);
         else if (sanctuary) setSanctuary(false);
@@ -445,18 +623,19 @@ export default function App() {
   );
   useKeyboardShortcuts(shortcutHandlers);
 
-  // Timer readout string
   const timerLabel = useMemo(() => {
+    if (activeJourney) {
+      const ph = activeJourney.phases[activeJourney.activePhaseIndex];
+      return `${ph.label} ${formatClock(Math.max(0, ph.durationMin * 60 - activeJourney.phaseElapsedSec))}`;
+    }
     if (timerConfig.mode === "infinite") return formatClock(elapsedSec);
     if (timerConfig.mode === "countdown") {
       return formatClock(Math.max(0, timerConfig.countdownMins * 60 - elapsedSec));
     }
-    const target =
-      (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
+    const target = (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
     return `${pomoPhase === "focus" ? "Focus" : "Break"} ${formatClock(Math.max(0, target - elapsedSec))}`;
-  }, [timerConfig, elapsedSec, pomoPhase]);
+  }, [activeJourney, timerConfig, elapsedSec, pomoPhase]);
 
-  // Quick 3 world chips belonging to current pillar
   const quickWorlds = useMemo(() => {
     const matching = SENSORY_WORLDS.filter((w) => w.pillar === pillarId);
     const list = [...matching.slice(0, 3)];
@@ -467,6 +646,11 @@ export default function App() {
   }, [pillarId, activeWorld]);
 
   const handleSavePreset = (name: string) => {
+    if (!isMember && persisted.customPresets.length >= 3) {
+      showToast("Guest limit: 3 saved mixes. Sign in for unlimited saves!");
+      setOverlay("publik");
+      return;
+    }
     const preset: CustomMixPreset = {
       id: `custom-${Date.now()}`,
       name,
@@ -480,7 +664,7 @@ export default function App() {
     };
     setPersisted((prev) => ({
       ...prev,
-      customPresets: [preset, ...prev.customPresets].slice(0, 40)
+      customPresets: [preset, ...prev.customPresets].slice(0, 60)
     }));
     setActivePresetName(name);
     showToast(`Saved "${name}"`);
@@ -494,68 +678,88 @@ export default function App() {
     setIsochronicBlend(preset.isochronicBlend);
     setBeatHz(preset.beatHz);
     setActivePresetName(preset.name);
-    setMuteSolo({ muted: { ...EMPTY_MUTE }, soloed: null });
     audioEngine.playModeClick();
     showToast(`Loaded "${preset.name}"`);
   };
 
-  const handleRenamePreset = (id: string, name: string) => {
-    setPersisted((prev) => ({
-      ...prev,
-      customPresets: prev.customPresets.map((p) => (p.id === id ? { ...p, name } : p))
-    }));
-  };
-
-  const handleDeletePreset = (id: string) => {
-    setPersisted((prev) => ({
-      ...prev,
-      customPresets: prev.customPresets.filter((p) => p.id !== id)
-    }));
-  };
-
   const handleRandomizeMix = () => {
-    const next: MixLevels = {
-      entrainment: 0.35 + Math.random() * 0.45,
-      brown: Math.random() * 0.65,
-      pinkWhite: Math.random() * 0.35,
-      keys: Math.random() * 0.65,
-      pad: 0.2 + Math.random() * 0.55,
-      rain: Math.random() > 0.45 ? Math.random() * 0.65 : 0,
-      ocean: Math.random() > 0.65 ? Math.random() * 0.6 : 0,
-      wind: Math.random() > 0.55 ? Math.random() * 0.55 : 0,
-      hearth: Math.random() > 0.68 ? Math.random() * 0.55 : 0,
-      subBass: 0.1 + Math.random() * 0.38
-    };
-    setMix(next);
+    setMix((prev) => {
+      const next: MixLevels = { ...prev };
+      const cand: MixLevels = {
+        entrainment: 0.3 + Math.random() * 0.4,
+        brown: Math.random() * 0.24,
+        pinkWhite: Math.random() * 0.22,
+        keys: 0.25 + Math.random() * 0.55,
+        pad: 0.25 + Math.random() * 0.45,
+        rain: Math.random() > 0.4 ? Math.random() * 0.65 : 0,
+        ocean: Math.random() > 0.65 ? Math.random() * 0.55 : 0,
+        wind: Math.random() > 0.55 ? Math.random() * 0.48 : 0,
+        hearth: Math.random() > 0.6 ? Math.random() * 0.48 : 0,
+        subBass: 0.04 + Math.random() * 0.12
+      };
+      (Object.keys(cand) as LayerKey[]).forEach((k) => {
+        if (!muteSolo.locked[k]) next[k] = cand[k];
+      });
+      return next;
+    });
     setActivePresetName("Custom Blend");
     audioEngine.playModeClick();
   };
 
-  const handleSaveCalibration = (nextCal: CalibrationState, nextUiSounds: boolean) => {
+  const handleApplyMoodMix = (res: ValidatedMoodMix) => {
+    const world = getWorldById(res.worldId);
+    setPillarId(res.pillar);
+    setSubModeId(res.subMode);
+    setWorldId(world.id);
+    setBeatHz(res.beatHz);
+    setNeuralLevel(res.neuralLevel);
+    setMix(res.mix);
+    setLpfHz(res.lpfHz);
+    setBinauralBlend(res.binauralBlend);
+    setTimerConfig((c) => ({ ...c, mode: "countdown", countdownMins: res.timerMins }));
+    setElapsedSec(0);
     setPersisted((prev) => ({
       ...prev,
-      calibration: nextCal,
-      prefs: { ...prev.prefs, uiSounds: nextUiSounds }
+      calibration: { ...prev.calibration, musicDensity: res.musicDensity },
+      customization: { ...prev.customization, atmosphereOverride: res.atmosphere }
     }));
-    setNeuralLevel(nextCal.defaultNeuralLevel);
-    showToast("Sound profile updated");
+    markWorldVisited(world.id);
+    showToast("Custom mood mix applied");
   };
 
+  const handleOpenPublik = useCallback((paywall?: Publik402Payload) => {
+    if (paywall) setPublikPaywall(paywall);
+    setOverlay("publik");
+    if (!publikStatus) void refreshPublik(false);
+  }, [publikStatus, refreshPublik]);
+
   return (
-    <div className={`app-shell${sanctuary ? " sanctuary-active" : ""}`}>
-      <AmbientBackdrop palette={activeWorld.orbPalette} isPlaying={isPlaying} />
-      <div className="film-grain" aria-hidden="true" />
+    <div className={`app-shell${sanctuary ? " sanctuary-active" : ""}${custom.compactHud ? " compact-hud" : ""}`}>
+      <AtmosphereCanvas
+        scene={activeAtmosphere}
+        palette={resolvedVisuals.orbPalette}
+        bgBase={resolvedVisuals.baseHex}
+        isPlaying={isPlaying}
+        brightness={custom.atmosphereBrightness}
+        motionIntensity={custom.motionIntensity}
+        backdropUrl={custom.useCustomBackdrop ? backdropUrl : null}
+        backdropDim={custom.backdropDim}
+        backdropBlur={custom.backdropBlur}
+        showVignette={custom.softVignette}
+      />
+      {custom.filmGrain && <div className="film-grain" aria-hidden="true" />}
 
       <Header
         activePillar={pillarId}
         activeOverlay={overlay}
         sanctuaryActive={sanctuary}
+        publikStatus={publikStatus}
         onSelectPillar={selectPillar}
-        onOpenTimer={() => setOverlay(overlay === "timer" ? null : "timer")}
-        onOpenWorlds={() => setOverlay(overlay === "worlds" ? null : "worlds")}
+        onOpenPublik={() => handleOpenPublik()}
+        onOpenAiStudio={() => setOverlay(overlay === "ai" ? null : "ai")}
+        onOpenCustomize={() => setOverlay(overlay === "customize" ? null : "customize")}
         onOpenBreathing={() => setOverlay(overlay === "breathing" ? null : "breathing")}
         onOpenSignalLab={() => setOverlay(overlay === "signal" ? null : "signal")}
-        onOpenCalibration={() => setOverlay(overlay === "calibration" ? null : "calibration")}
         onOpenStats={() => setOverlay(overlay === "stats" ? null : "stats")}
         onToggleSanctuary={() => setSanctuary((s) => !s)}
         onOpenBugReport={() => setOverlay(overlay === "bug" ? null : "bug")}
@@ -567,6 +771,50 @@ export default function App() {
         onSelect={(sub) => selectSubMode(sub.id)}
       />
 
+      {!persisted.dismissedWelcome && !isMember && !sanctuary && (
+        <div className="welcome-banner" role="region" aria-label="Welcome to Flow Club">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: 13.5 }}>
+              <Sparkles size={15} color="var(--accent-2)" />
+              <span>Unlock AI Studio &amp; Flow Club</span>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 24, height: 24 }}
+              aria-label="Dismiss welcome banner"
+              onClick={() => setPersisted((prev) => ({ ...prev, dismissedWelcome: true }))}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <p className="mixer-desc" style={{ margin: "6px 0 10px" }}>
+            All 48 worlds stay free forever. Sign in with Publik for Mood-to-Mix, Session Journeys, exclusive themes &amp; orb styles.
+          </p>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ flex: 1, padding: "6px 10px", fontSize: 12 }}
+              onClick={() => {
+                setPersisted((prev) => ({ ...prev, dismissedWelcome: true }));
+                handleOpenPublik();
+              }}
+            >
+              Sign in with publik
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: "6px 10px", fontSize: 12 }}
+              onClick={() => setPersisted((prev) => ({ ...prev, dismissedWelcome: true }))}
+            >
+              Maybe later
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="main-stage">
         <div className="stage-heading">
           <h1 className="stage-title">{activeSubMode.name}</h1>
@@ -575,11 +823,44 @@ export default function App() {
 
         <CentralOrb
           isPlaying={isPlaying}
-          palette={activeWorld.orbPalette}
+          palette={resolvedVisuals.orbPalette}
           beatHz={beatHz}
+          orbStyle={custom.orbStyle}
+          orbSize={custom.orbSize}
+          glowIntensity={custom.glowIntensity}
+          noteRipples={custom.noteRipples}
+          motionIntensity={custom.motionIntensity}
           breathingRef={breathingLiveRef}
-          onTogglePlay={togglePlay}
+          onTogglePlay={() => void togglePlay()}
         />
+
+        {activeJourney && (
+          <div className="journey-bar">
+            {activeJourney.phases.map((ph, idx) => {
+              const pct =
+                idx < activeJourney.activePhaseIndex
+                  ? 100
+                  : idx === activeJourney.activePhaseIndex
+                    ? Math.min(100, (activeJourney.phaseElapsedSec / (ph.durationMin * 60)) * 100)
+                    : 0;
+              return (
+                <button
+                  key={ph.id}
+                  type="button"
+                  className="journey-seg"
+                  title={`${ph.label} (${ph.durationMin}m)`}
+                  onClick={() => {
+                    const updated = { ...activeJourney, activePhaseIndex: idx, phaseElapsedSec: 0 };
+                    setActiveJourney(updated);
+                    applyJourneyPhase(updated, idx);
+                  }}
+                >
+                  <div className="journey-seg-fill" style={{ width: `${pct}%` }} />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div className="quick-world-bar">
           {quickWorlds.map((w) => {
@@ -601,16 +882,14 @@ export default function App() {
             type="button"
             className="world-browse-btn"
             onClick={() => setOverlay("worlds")}
-            data-hint="Browse all 16 environments and saved mixes"
           >
             <Compass size={13} />
-            <span>All 16 Worlds</span>
+            <span>All 48 Worlds</span>
           </button>
           <button
             type="button"
             className="timer-pill tabular-nums"
             onClick={() => setOverlay("timer")}
-            aria-label="Open session timer"
           >
             <Clock size={12} />
             <span>{timerLabel}</span>
@@ -624,31 +903,31 @@ export default function App() {
         modeSubtitle={`${activePillar.label} · ${activeSubMode.name}`}
         beatHz={beatHz}
         bandName={getBandName(beatHz)}
+        isFavorite={persisted.favorites.includes(activeWorld.id)}
         neuralLevel={neuralLevel}
         spatialDrift={persisted.prefs.spatialDrift}
         muted={muted}
         masterVolume={persisted.prefs.masterVolume}
         mixerOpen={overlay === "mixer"}
-        onTogglePlay={togglePlay}
+        aiOpen={overlay === "ai"}
+        onTogglePlay={() => void togglePlay()}
+        onToggleFavorite={() => toggleFavorite(activeWorld.id)}
+        onOpenTimer={() => setOverlay("timer")}
+        onToggleAi={() => setOverlay(overlay === "ai" ? null : "ai")}
+        onSurprise={surpriseWorld}
         onChangeNeuralLevel={(lvl) => {
           setNeuralLevel(lvl);
           audioEngine.playModeClick();
         }}
         onToggleSpatial={() => {
-          setPersisted((prev) => ({
-            ...prev,
-            prefs: { ...prev.prefs, spatialDrift: !prev.prefs.spatialDrift }
-          }));
+          setPersisted((prev) => ({ ...prev, prefs: { ...prev.prefs, spatialDrift: !prev.prefs.spatialDrift } }));
           audioEngine.playModeClick();
         }}
         onToggleMixer={() => setOverlay(overlay === "mixer" ? null : "mixer")}
         onToggleMute={() => setMuted((m) => !m)}
         onChangeVolume={(val) => {
           setMuted(false);
-          setPersisted((prev) => ({
-            ...prev,
-            prefs: { ...prev.prefs, masterVolume: val }
-          }));
+          setPersisted((prev) => ({ ...prev, prefs: { ...prev.prefs, masterVolume: val } }));
           audioEngine.playUiTick(val);
         }}
       />
@@ -658,42 +937,73 @@ export default function App() {
         isPlaying={isPlaying}
         timerText={timerLabel}
         worldName={activePresetName ?? activeWorld.name}
-        onTogglePlay={togglePlay}
+        activeJourney={activeJourney}
+        focusPlan={focusPlan}
+        onTogglePlay={() => void togglePlay()}
+        onSkipPhase={() => {
+          if (!activeJourney) return;
+          const nextIdx = Math.min(activeJourney.phases.length - 1, activeJourney.activePhaseIndex + 1);
+          const updated = { ...activeJourney, activePhaseIndex: nextIdx, phaseElapsedSec: 0 };
+          setActiveJourney(updated);
+          applyJourneyPhase(updated, nextIdx);
+        }}
+        onTogglePlanStep={(stepId) => {
+          setFocusPlan((prev) =>
+            prev
+              ? { ...prev, steps: prev.steps.map((s) => (s.id === stepId ? { ...s, done: !s.done } : s)) }
+              : null
+          );
+        }}
         onExit={() => setSanctuary(false)}
       />
 
       <MixerDrawer
         open={overlay === "mixer"}
+        isPlaying={isPlaying}
         mix={mix}
         muteSolo={muteSolo}
         lpfHz={lpfHz}
         binauralBlend={binauralBlend}
         isochronicBlend={isochronicBlend}
+        musicDensity={persisted.calibration.musicDensity}
         onClose={() => setOverlay(null)}
         onChangeLayer={(key, value) => {
           setMix((prev) => ({ ...prev, [key]: value }));
           audioEngine.playUiTick(value);
         }}
         onToggleMute={(key) => {
-          setMuteSolo((prev) => ({
-            ...prev,
-            muted: { ...prev.muted, [key]: !prev.muted[key] }
-          }));
+          setMuteSolo((prev) => ({ ...prev, muted: { ...prev.muted, [key]: !prev.muted[key] } }));
           audioEngine.playModeClick();
         }}
         onToggleSolo={(key) => {
-          setMuteSolo((prev) => ({
-            ...prev,
-            soloed: prev.soloed === key ? null : key
-          }));
+          setMuteSolo((prev) => ({ ...prev, soloed: prev.soloed === key ? null : key }));
+          audioEngine.playModeClick();
+        }}
+        onToggleLock={(key) => {
+          setMuteSolo((prev) => ({ ...prev, locked: { ...prev.locked, [key]: !prev.locked[key] } }));
+          audioEngine.playModeClick();
+        }}
+        onApplyMacro={(patch) => {
+          setMix((prev) => {
+            const next = { ...prev };
+            (Object.keys(patch) as LayerKey[]).forEach((k) => {
+              if (!muteSolo.locked[k] && typeof patch[k] === "number") {
+                next[k] = patch[k] as number;
+              }
+            });
+            return next;
+          });
           audioEngine.playModeClick();
         }}
         onChangeLpf={setLpfHz}
         onChangeBinaural={setBinauralBlend}
         onChangeIsochronic={setIsochronicBlend}
+        onChangeDensity={(d) =>
+          setPersisted((prev) => ({ ...prev, calibration: { ...prev.calibration, musicDensity: d } }))
+        }
         onReset={() => {
           setMix({ ...activeWorld.mix });
-          setMuteSolo({ muted: { ...EMPTY_MUTE }, soloed: null });
+          setMuteSolo({ muted: { ...EMPTY_FLAGS }, soloed: null, locked: { ...EMPTY_FLAGS } });
           setLpfHz(activeWorld.lpfHz);
           setBinauralBlend(activeWorld.binauralBlend);
           setIsochronicBlend(activeWorld.isochronicBlend);
@@ -708,12 +1018,141 @@ export default function App() {
         open={overlay === "worlds"}
         worlds={SENSORY_WORLDS}
         activeWorldId={worldId}
+        isPlaying={isPlaying}
+        favorites={persisted.favorites}
+        recentWorlds={persisted.recentWorlds}
         customPresets={persisted.customPresets}
+        isMember={isMember}
         onClose={() => setOverlay(null)}
         onSelectWorld={(w) => applyWorld(w)}
+        onToggleFavorite={toggleFavorite}
+        onSurprise={surpriseWorld}
         onLoadPreset={handleLoadPreset}
-        onRenamePreset={handleRenamePreset}
-        onDeletePreset={handleDeletePreset}
+        onRenamePreset={(id, name) =>
+          setPersisted((prev) => ({
+            ...prev,
+            customPresets: prev.customPresets.map((p) => (p.id === id ? { ...p, name } : p))
+          }))
+        }
+        onDuplicatePreset={(preset) => {
+          const copy = { ...preset, id: `custom-${Date.now()}`, name: `${preset.name} Copy`, createdAt: Date.now() };
+          setPersisted((prev) => ({ ...prev, customPresets: [copy, ...prev.customPresets].slice(0, 60) }));
+          showToast(`Duplicated "${preset.name}"`);
+        }}
+        onDeletePreset={(id) =>
+          setPersisted((prev) => ({
+            ...prev,
+            customPresets: prev.customPresets.filter((p) => p.id !== id)
+          }))
+        }
+        onImportPreset={(preset) =>
+          setPersisted((prev) => ({
+            ...prev,
+            customPresets: [preset, ...prev.customPresets].slice(0, 60)
+          }))
+        }
+        onOpenPublik={() => handleOpenPublik()}
+        onNotify={showToast}
+      />
+
+      <CustomizeDrawer
+        open={overlay === "customize"}
+        customization={custom}
+        isMember={isMember}
+        onClose={() => setOverlay(null)}
+        onChange={(next: CustomizationState) =>
+          setPersisted((prev) => ({ ...prev, customization: next }))
+        }
+        onOpenPublik={() => handleOpenPublik()}
+        onNotify={showToast}
+      />
+
+      <AiStudioDrawer
+        open={overlay === "ai"}
+        publikStatus={publikStatus}
+        byok={persisted.byok}
+        currentMix={mix}
+        locked={muteSolo.locked}
+        currentWorldId={worldId}
+        currentPillar={pillarId}
+        backdropUrl={backdropUrl}
+        backdropDim={custom.backdropDim}
+        backdropBlur={custom.backdropBlur}
+        useCustomBackdrop={custom.useCustomBackdrop}
+        onClose={() => setOverlay(null)}
+        onOpenPublik={handleOpenPublik}
+        onApplyMoodMix={handleApplyMoodMix}
+        onApplyRemix={(nextMix, nextLpf, nextBeat) => {
+          setUndoMixSnapshot({ mix: { ...mix }, lpfHz, beatHz });
+          setMix(nextMix);
+          if (typeof nextLpf === "number") setLpfHz(nextLpf);
+          if (typeof nextBeat === "number") setBeatHz(nextBeat);
+        }}
+        onUndoRemix={() => {
+          if (!undoMixSnapshot) return;
+          setMix(undoMixSnapshot.mix);
+          setLpfHz(undoMixSnapshot.lpfHz);
+          setBeatHz(undoMixSnapshot.beatHz);
+          setUndoMixSnapshot(null);
+          showToast("Undid last remix");
+        }}
+        canUndoRemix={Boolean(undoMixSnapshot)}
+        onStartJourney={(journey) => {
+          setActiveJourney(journey);
+          applyJourneyPhase(journey, 0);
+          if (!isPlaying) void togglePlay();
+        }}
+        onLaunchFocusPlan={(plan, pillar, wId, mixPatch) => {
+          const w = getWorldById(wId);
+          setFocusPlan(plan);
+          setPillarId(pillar);
+          setWorldId(w.id);
+          setMix({ ...w.mix, ...mixPatch });
+          setTimerConfig((c) => ({ ...c, mode: "countdown", countdownMins: plan.timerMins }));
+          setElapsedSec(0);
+          setSanctuary(true);
+          if (!isPlaying) void togglePlay();
+        }}
+        onSaveBackdrop={(dataUrl) => {
+          setBackdropUrl(dataUrl);
+          void saveBackdropDataUrl(dataUrl);
+          setPersisted((prev) => ({
+            ...prev,
+            customization: { ...prev.customization, useCustomBackdrop: true }
+          }));
+        }}
+        onClearBackdrop={() => {
+          setBackdropUrl(null);
+          void clearBackdropDataUrl();
+          setPersisted((prev) => ({
+            ...prev,
+            customization: { ...prev.customization, useCustomBackdrop: false }
+          }));
+        }}
+        onUpdateBackdropStyle={(dim, blur, enabled) =>
+          setPersisted((prev) => ({
+            ...prev,
+            customization: {
+              ...prev.customization,
+              backdropDim: dim,
+              backdropBlur: blur,
+              useCustomBackdrop: enabled
+            }
+          }))
+        }
+        onNotify={showToast}
+      />
+
+      <PublikModal
+        open={overlay === "publik"}
+        status={publikStatus}
+        loading={publikLoading}
+        paywall={publikPaywall}
+        byok={persisted.byok}
+        onRefresh={refreshPublik}
+        onSaveByok={(next) => setPersisted((prev) => ({ ...prev, byok: next }))}
+        onClearPaywall={() => setPublikPaywall(null)}
+        onClose={() => setOverlay(null)}
       />
 
       <TimerModal
@@ -721,6 +1160,7 @@ export default function App() {
         config={timerConfig}
         pomoPhase={pomoPhase}
         remainingLabel={timerLabel}
+        activeJourney={activeJourney}
         onClose={() => setOverlay(null)}
         onApply={(cfg) => {
           setTimerConfig(cfg);
@@ -731,13 +1171,21 @@ export default function App() {
           setElapsedSec(0);
           setPomoPhase("focus");
         }}
+        onJumpJourneyPhase={(idx) => {
+          if (!activeJourney) return;
+          const updated = { ...activeJourney, activePhaseIndex: idx, phaseElapsedSec: 0 };
+          setActiveJourney(updated);
+          applyJourneyPhase(updated, idx);
+        }}
+        onClearJourney={() => setActiveJourney(null)}
       />
 
       <SignalLabModal
         open={overlay === "signal"}
         isPlaying={isPlaying}
         beatHz={beatHz}
-        accentColor={activePillar.colors.accentSecondary}
+        accentColor={resolvedVisuals.accentHex}
+        accentSecondary={resolvedVisuals.accent2Hex}
         onClose={() => setOverlay(null)}
       />
 
@@ -746,6 +1194,9 @@ export default function App() {
         active={breathingActive}
         activePresetId={breathingPreset.id}
         cueAudio={persisted.prefs.breathingCueAudio}
+        accentColor={resolvedVisuals.accentHex}
+        accentSecondary={resolvedVisuals.accent2Hex}
+        breathingRef={breathingLiveRef}
         onClose={() => setOverlay(null)}
         onStart={(preset) => {
           setBreathingPreset(preset);
@@ -769,19 +1220,33 @@ export default function App() {
         calibration={persisted.calibration}
         uiSounds={persisted.prefs.uiSounds}
         onClose={() => setOverlay(null)}
-        onSave={handleSaveCalibration}
+        onSave={(nextCal: CalibrationState, nextUiSounds: boolean) => {
+          setPersisted((prev) => ({
+            ...prev,
+            calibration: nextCal,
+            prefs: { ...prev.prefs, uiSounds: nextUiSounds }
+          }));
+          setNeuralLevel(nextCal.defaultNeuralLevel);
+          showToast("Sound profile updated");
+        }}
       />
 
       <StatsModal
         open={overlay === "stats"}
         stats={persisted.stats}
+        visitedCount={persisted.visitedWorlds.length}
         worldName={activePresetName ?? activeWorld.name}
         pillarLabel={activePillar.label}
-        accentColor={activePillar.colors.accent}
-        accentSecondary={activePillar.colors.accentSecondary}
+        accentColor={resolvedVisuals.accentHex}
+        accentSecondary={resolvedVisuals.accent2Hex}
+        isMember={isMember}
+        memberHandle={publikStatus?.handle ?? null}
+        backdropUrl={custom.useCustomBackdrop ? backdropUrl : null}
+        onOpenPublik={() => handleOpenPublik()}
         onClose={() => setOverlay(null)}
       />
 
+      {/* Protected Report a Bug modal — preserved untouched */}
       <BugReportModal
         open={overlay === "bug"}
         contextSummary={`v${APP_VERSION} · ${activePillar.label}/${activeSubMode.name} · ${activeWorld.name}`}

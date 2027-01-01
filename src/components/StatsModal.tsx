@@ -1,15 +1,21 @@
-import { useEffect, useRef } from "react";
-import { Download, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Award, Check, Download, Sparkles, X } from "lucide-react";
 import type { SessionStats } from "../audio/types";
+import { getRankTitle, MILESTONES, THEME_PRESETS } from "../data/themes";
 import { todayKey } from "../lib/storage";
 
 interface StatsModalProps {
   open: boolean;
   stats: SessionStats;
+  visitedCount: number;
   worldName: string;
   pillarLabel: string;
   accentColor: string;
   accentSecondary: string;
+  isMember: boolean;
+  memberHandle: string | null;
+  backdropUrl: string | null;
+  onOpenPublik: () => void;
   onClose: () => void;
 }
 
@@ -29,66 +35,96 @@ function getLast7Days(): { key: string; label: string }[] {
 export function StatsModal({
   open,
   stats,
+  visitedCount,
   worldName,
   pillarLabel,
   accentColor,
   accentSecondary,
+  isMember,
+  memberHandle,
+  backdropUrl,
+  onOpenPublik,
   onClose
 }: StatsModalProps) {
+  const [tab, setTab] = useState<"overview" | "club">("overview");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rank = getRankTitle(stats.totalMinutes);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || tab !== "overview") return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const W = 800;
-    const H = 400;
-    canvas.width = W;
-    canvas.height = H;
+    const drawCard = (bgImg: HTMLImageElement | null) => {
+      const W = 800;
+      const H = 400;
+      canvas.width = W;
+      canvas.height = H;
 
-    ctx.fillStyle = "#070913";
-    ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#070913";
+      ctx.fillRect(0, 0, W, H);
 
-    const g1 = ctx.createRadialGradient(640, 80, 10, 640, 80, 360);
-    g1.addColorStop(0, accentColor + "66");
-    g1.addColorStop(1, "rgba(7,9,19,0)");
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, W, H);
+      if (bgImg) {
+        ctx.globalAlpha = 0.42;
+        ctx.drawImage(bgImg, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+      }
 
-    const g2 = ctx.createRadialGradient(140, 360, 10, 140, 360, 320);
-    g2.addColorStop(0, accentSecondary + "55");
-    g2.addColorStop(1, "rgba(7,9,19,0)");
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, W, H);
+      const g1 = ctx.createRadialGradient(640, 80, 10, 640, 80, 360);
+      g1.addColorStop(0, accentColor + "77");
+      g1.addColorStop(1, "rgba(7,9,19,0)");
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.14)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(24, 24, W - 48, H - 48);
+      const g2 = ctx.createRadialGradient(140, 360, 10, 140, 360, 320);
+      g2.addColorStop(0, accentSecondary + "66");
+      g2.addColorStop(1, "rgba(7,9,19,0)");
+      ctx.fillStyle = g2;
+      ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = "rgba(255,255,255,0.68)";
-    ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText("NEUROFLOW", 56, 78);
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(24, 24, W - 48, H - 48);
 
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "600 44px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText(`${stats.totalMinutes} min`, 56, 178);
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("NEUROFLOW", 56, 78);
+      if (isMember) {
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillText(`FLOW CLUB · @${memberHandle || "member"}`, 520, 78);
+      }
 
-    ctx.fillStyle = "rgba(226,232,240,0.75)";
-    ctx.font = "400 20px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText(`${pillarLabel} · ${worldName}`, 56, 218);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "600 50px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`${stats.totalMinutes} min`, 56, 178);
 
-    ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = "600 22px ui-monospace, monospace";
-    ctx.fillText(`${stats.sessions} sessions`, 56, 316);
-    ctx.fillText(`${stats.streak}-day streak`, 270, 316);
+      ctx.fillStyle = "rgba(226,232,240,0.82)";
+      ctx.font = "400 20px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText(`${pillarLabel} · ${worldName}`, 56, 218);
 
-    ctx.fillStyle = "rgba(255,255,255,0.42)";
-    ctx.font = "400 15px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.fillText("Quietly saved on your device", 56, 350);
-  }, [open, stats, worldName, pillarLabel, accentColor, accentSecondary]);
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.font = "600 22px ui-monospace, monospace";
+      ctx.fillText(`${rank}`, 56, 314);
+      ctx.fillText(`${stats.sessions} sessions`, 250, 314);
+      ctx.fillText(`${stats.streak}-day streak`, 470, 314);
+
+      ctx.fillStyle = "rgba(255,255,255,0.46)";
+      ctx.font = "400 14px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("Private on your device · NeuroFlow", 56, 352);
+    };
+
+    if (backdropUrl) {
+      const img = new Image();
+      img.onload = () => drawCard(img);
+      img.onerror = () => drawCard(null);
+      img.src = backdropUrl;
+    } else {
+      drawCard(null);
+    }
+  }, [open, tab, stats, worldName, pillarLabel, accentColor, accentSecondary, isMember, memberHandle, backdropUrl, rank]);
 
   if (!open) return null;
 
@@ -105,6 +141,8 @@ export function StatsModal({
     a.click();
   };
 
+  const memberThemes = THEME_PRESETS.filter((t) => t.memberOnly);
+
   return (
     <div className="backdrop" onClick={onClose}>
       <div
@@ -112,12 +150,12 @@ export function StatsModal({
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label="Session History and Flow Card"
+        aria-label="Session History and Flow Club"
       >
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Session History</h2>
-            <p className="panel-subtitle">Private to this device · never uploaded</p>
+            <h2 className="panel-title">Stats &amp; Flow Club</h2>
+            <p className="panel-subtitle">Rank: {rank} · Private to this device</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close stats">
             <X size={17} />
@@ -125,49 +163,132 @@ export function StatsModal({
         </div>
 
         <div className="panel-body">
-          <div className="metric-grid">
-            <div className="metric-card">
-              <div className="metric-label">Total Time</div>
-              <div className="metric-value tabular-nums">{stats.totalMinutes}m</div>
-            </div>
-            <div className="metric-card">
-              <div className="metric-label">Sessions</div>
-              <div className="metric-value tabular-nums">{stats.sessions}</div>
-            </div>
-            <div className="metric-card">
-              <div className="metric-label">Streak</div>
-              <div className="metric-value tabular-nums">{stats.streak}d</div>
-            </div>
+          <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+            <button type="button" className={`neural-btn${tab === "overview" ? " active" : ""}`} style={{ padding: "8px 10px" }} onClick={() => setTab("overview")}>
+              Overview &amp; Card
+            </button>
+            <button type="button" className={`neural-btn${tab === "club" ? " active" : ""}`} style={{ padding: "8px 10px" }} onClick={() => setTab("club")}>
+              Flow Club Perks
+            </button>
           </div>
 
-          <div>
-            <div className="mixer-desc" style={{ marginBottom: 6 }}>Last 7 days</div>
-            <div className="chart-7d">
-              {days.map((d) => {
-                const mins = stats.dailyMinutes[d.key] ?? 0;
-                const pct = mins > 0 ? Math.max(10, Math.round((mins / maxMin) * 100)) : 4;
-                return (
-                  <div className="chart-col" key={d.key} title={`${d.key}: ${mins} min`}>
-                    <div className="chart-bar" style={{ height: `${pct}%`, opacity: mins > 0 ? 1 : 0.2 }} />
-                    <span className="chart-day">{d.label}</span>
+          {tab === "overview" && (
+            <>
+              <div className="metric-grid">
+                <div className="metric-card">
+                  <div className="metric-label">Total Time</div>
+                  <div className="metric-value tabular-nums">{stats.totalMinutes}m</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">Sessions</div>
+                  <div className="metric-value tabular-nums">{stats.sessions}</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">Streak</div>
+                  <div className="metric-value tabular-nums">{stats.streak}d</div>
+                </div>
+                <div className="metric-card">
+                  <div className="metric-label">Worlds</div>
+                  <div className="metric-value tabular-nums">{visitedCount}/48</div>
+                </div>
+              </div>
+
+              <div className="chart-7d">
+                {days.map((d) => {
+                  const mins = stats.dailyMinutes[d.key] ?? 0;
+                  const pct = mins > 0 ? Math.max(10, Math.round((mins / maxMin) * 100)) : 4;
+                  return (
+                    <div className="chart-col" key={d.key} title={`${d.key}: ${mins} min`}>
+                      <div className="chart-bar" style={{ height: `${pct}%`, opacity: mins > 0 ? 1 : 0.22 }} />
+                      <span className="chart-day">{d.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Milestones</div>
+                <div className="theme-grid">
+                  {MILESTONES.map((m) => {
+                    const unlocked = m.check(stats, visitedCount);
+                    return (
+                      <div key={m.id} className="mixer-row" style={{ flexDirection: "row", alignItems: "center", gap: 10, opacity: unlocked ? 1 : 0.52 }}>
+                        <Award size={16} color={unlocked ? "#fbbf24" : "currentColor"} />
+                        <div>
+                          <div className="mixer-label" style={{ fontSize: 12 }}>{m.title}</div>
+                          <div className="mixer-desc" style={{ fontSize: 10.5 }}>{m.desc}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Shareable Flow Card</div>
+                <canvas ref={canvasRef} className="flow-card-preview" />
+              </div>
+            </>
+          )}
+
+          {tab === "club" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="mixer-row">
+                <div className="mixer-label">{isMember ? `Welcome, @${memberHandle || "member"}` : "Free forever — richer with Flow Club"}</div>
+                <div className="mixer-desc">
+                  All 48 worlds, the 10-layer mixer, breathing pacer, and core themes are 100% free with no login wall. Signing in with Publik unlocks extra polish and AI Studio.
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row">
+                  <div className="mixer-label">Guest</div>
+                  <div className="mixer-desc"><Check size={12} /> All 48 Sensory Worlds</div>
+                  <div className="mixer-desc"><Check size={12} /> 10-Layer Mixer &amp; Macros</div>
+                  <div className="mixer-desc"><Check size={12} /> 11 Core Themes &amp; 3 Orb Styles</div>
+                  <div className="mixer-desc"><Check size={12} /> 3 Saved Custom Mixes</div>
+                </div>
+                <div className="mixer-row" style={{ borderColor: "rgba(var(--accent-rgb), 0.5)" }}>
+                  <div className="mixer-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <Sparkles size={13} color="var(--accent-2)" />
+                    <span>Publik Member</span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                  <div className="mixer-desc"><Check size={12} /> Aurora Prism, Solar Gold &amp; Sakura Dusk</div>
+                  <div className="mixer-desc"><Check size={12} /> Constellation, Pulse Horizon &amp; Lotus Orbs</div>
+                  <div className="mixer-desc"><Check size={12} /> Warm Marimba &amp; Bowl Chime Voices</div>
+                  <div className="mixer-desc"><Check size={12} /> Unlimited Mixes &amp; AI Studio Access</div>
+                </div>
+              </div>
 
-          <div>
-            <div className="mixer-desc" style={{ marginBottom: 6 }}>Share Flow Card</div>
-            <canvas ref={canvasRef} className="flow-card-preview" />
-          </div>
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>Member Theme Previews</div>
+                <div className="metric-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {memberThemes.map((t) => (
+                    <div key={t.id} style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>
+                      <div style={{ height: 34, background: `linear-gradient(135deg, ${t.gradient[0]}, ${t.gradient[1]}, ${t.gradient[2]})` }} />
+                      <div style={{ padding: "5px 8px", fontSize: 11 }}>{t.name}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {!isMember && (
+                <button type="button" className="btn btn-primary" onClick={() => { onClose(); onOpenPublik(); }}>
+                  Sign in with publik
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="panel-footer">
           <button type="button" className="btn" onClick={onClose}>Close</button>
-          <button type="button" className="btn btn-primary" onClick={handleDownload}>
-            <Download size={14} />
-            <span>Download PNG</span>
-          </button>
+          {tab === "overview" && (
+            <button type="button" className="btn btn-primary" onClick={handleDownload}>
+              <Download size={14} />
+              <span>Download PNG</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -9,6 +9,8 @@ interface ShortcutHandlers {
   onToggleMixer: () => void;
   onToggleBreathing: () => void;
   onToggleSignalLab: () => void;
+  onToggleCustomize: () => void;
+  onToggleAiStudio: () => void;
   onEscape: () => void;
 }
 
@@ -52,6 +54,10 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
         handlers.onToggleBreathing();
       } else if (key === "l") {
         handlers.onToggleSignalLab();
+      } else if (key === "c") {
+        handlers.onToggleCustomize();
+      } else if (key === "a") {
+        handlers.onToggleAiStudio();
       } else if (e.key === "Escape") {
         handlers.onEscape();
       }

@@ -1,4 +1,15 @@
-import { Headphones, Pause, Play, Sliders, Volume2, VolumeX } from "lucide-react";
+import {
+  Clock,
+  Headphones,
+  Heart,
+  Pause,
+  Play,
+  Shuffle,
+  Sliders,
+  Sparkles,
+  Volume2,
+  VolumeX
+} from "lucide-react";
 import type { NeuralEffectLevel } from "../audio/types";
 
 interface PlayerDockProps {
@@ -7,12 +18,18 @@ interface PlayerDockProps {
   modeSubtitle: string;
   beatHz: number;
   bandName: string;
+  isFavorite: boolean;
   neuralLevel: NeuralEffectLevel;
   spatialDrift: boolean;
   muted: boolean;
   masterVolume: number;
   mixerOpen: boolean;
+  aiOpen: boolean;
   onTogglePlay: () => void;
+  onToggleFavorite: () => void;
+  onOpenTimer: () => void;
+  onToggleAi: () => void;
+  onSurprise: () => void;
   onChangeNeuralLevel: (level: NeuralEffectLevel) => void;
   onToggleSpatial: () => void;
   onToggleMixer: () => void;
@@ -32,18 +49,25 @@ export function PlayerDock({
   modeSubtitle,
   beatHz,
   bandName,
+  isFavorite,
   neuralLevel,
   spatialDrift,
   muted,
   masterVolume,
   mixerOpen,
+  aiOpen,
   onTogglePlay,
+  onToggleFavorite,
+  onOpenTimer,
+  onToggleAi,
+  onSurprise,
   onChangeNeuralLevel,
   onToggleSpatial,
   onToggleMixer,
   onToggleMute,
   onChangeVolume
 }: PlayerDockProps) {
+  const displayVol = muted ? 0 : masterVolume;
   return (
     <footer className="player-dock-wrap">
       <div className="player-dock" role="region" aria-label="Playback controls">
@@ -58,7 +82,23 @@ export function PlayerDock({
             {isPlaying ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: 2 }} />}
           </button>
           <div className="dock-meta">
-            <div className="dock-world-name">{worldName}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+              <span className="dock-world-name">{worldName}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 22, height: 22, borderRadius: 6, background: "transparent" }}
+                onClick={onToggleFavorite}
+                aria-label={isFavorite ? "Remove favorite" : "Favorite world"}
+                aria-pressed={isFavorite}
+              >
+                <Heart
+                  size={13}
+                  fill={isFavorite ? "#fb7185" : "none"}
+                  color={isFavorite ? "#fb7185" : "currentColor"}
+                />
+              </button>
+            </div>
             <div className="dock-subline">
               <span>{modeSubtitle}</span>
               <span className="hz-badge tabular-nums">
@@ -86,14 +126,45 @@ export function PlayerDock({
 
           <button
             type="button"
+            className="icon-btn"
+            style={{ width: 32, height: 32 }}
+            onClick={onOpenTimer}
+            aria-label="Session timer"
+            title="Timer"
+          >
+            <Clock size={14} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ width: 32, height: 32 }}
+            onClick={onSurprise}
+            aria-label="Surprise vibe"
+            title="Surprise Me"
+          >
+            <Shuffle size={14} />
+          </button>
+
+          <button
+            type="button"
+            className={`dock-pill-btn${aiOpen ? " active" : ""}`}
+            onClick={onToggleAi}
+            title="AI Studio (A)"
+          >
+            <Sparkles size={13} />
+            <span className="hide-label-mobile">AI</span>
+          </button>
+
+          <button
+            type="button"
             className={`dock-pill-btn${spatialDrift ? " active" : ""}`}
             onClick={onToggleSpatial}
             aria-pressed={spatialDrift}
             title="Gentle 3D stereo movement"
-            data-hint="Soft orbital left-to-right movement"
           >
-            <Headphones size={14} />
-            <span>3D Drift</span>
+            <Headphones size={13} />
+            <span className="hide-label-mobile">3D Drift</span>
           </button>
 
           <button
@@ -102,10 +173,9 @@ export function PlayerDock({
             onClick={onToggleMixer}
             aria-expanded={mixerOpen}
             title="Sound Studio Mixer (S)"
-            data-hint="Blend all 10 sound layers"
           >
-            <Sliders size={14} />
-            <span>Mixer</span>
+            <Sliders size={13} />
+            <span className="hide-label-mobile">Mixer</span>
           </button>
         </div>
 
@@ -113,12 +183,12 @@ export function PlayerDock({
           <button
             type="button"
             className="icon-btn"
+            style={{ width: 32, height: 32 }}
             onClick={onToggleMute}
             aria-label={muted ? "Unmute" : "Mute"}
             title="Mute (M)"
-            data-hint="Mute or unmute (M)"
           >
-            {muted || masterVolume <= 0.01 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {muted || masterVolume <= 0.01 ? <VolumeX size={15} /> : <Volume2 size={15} />}
           </button>
           <input
             type="range"
@@ -126,12 +196,13 @@ export function PlayerDock({
             min={0}
             max={1}
             step={0.01}
-            value={muted ? 0 : masterVolume}
+            value={displayVol}
+            style={{ ["--pct" as string]: `${Math.round(displayVol * 100)}%` }}
             aria-label="Master volume"
             onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
           />
           <span className="pct-readout tabular-nums">
-            {muted ? "0%" : `${Math.round(masterVolume * 100)}%`}
+            {Math.round(displayVol * 100)}%
           </span>
         </div>
       </div>

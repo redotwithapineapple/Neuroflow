@@ -1,0 +1,27 @@
+{
+  "appId": "com.neuroflow.desktop",
+  "productName": "NeuroFlow",
+  "directories": {
+    "output": "release-out"
+  },
+  "files": [
+    "electron/main.cjs",
+    "dist/**/*"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.cjs"
+  },
+  "win": {
+    "target": "portable",
+    "icon": "public/icon-512.png"
+  },
+  "mac": {
+    "target": "dmg",
+    "icon": "public/icon-512.png"
+  },
+  "linux": {
+    "target": "AppImage",
+    "icon": "public/icon-512.png",
+    "category": "AudioVideo"
+  }
+}

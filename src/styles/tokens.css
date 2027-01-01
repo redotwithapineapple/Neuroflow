@@ -1,0 +1,39 @@
+:root {
+  --bg-base: #070913;
+  --surface-tint: #0e1324;
+  --glass-opacity: 0.68;
+  --glass-blur: 22px;
+  --glass-bg: rgba(14, 19, 36, var(--glass-opacity));
+  --glass-bg-strong: rgba(11, 15, 28, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-border-strong: rgba(255, 255, 255, 0.16);
+  --glass-specular: rgba(255, 255, 255, 0.18);
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(226, 232, 240, 0.74);
+  --text-muted: rgba(148, 163, 184, 0.66);
+
+  /* Live interpolated theme & pillar accent tokens */
+  --accent: #6366f1;
+  --accent-2: #38bdf8;
+  --orb-core: #6366f1;
+  --accent-soft: rgba(99, 102, 241, 0.24);
+  --accent-glow: rgba(56, 189, 248, 0.44);
+  --accent-rgb: 99, 102, 241;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --density-pad: 1;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-active: var(--font-sans);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-theme: 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-glass: 0 24px 64px rgba(0, 0, 0, 0.5), inset 0 1px 0 var(--glass-specular);
+  --shadow-dock: 0 24px 58px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --drawer-w: 580px;
+}

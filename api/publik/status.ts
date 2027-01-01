@@ -9,7 +9,7 @@ import {
   sendTelemetryEvent,
   setSessionCookie,
   type SessionRecord
-} from "./_lib";
+} from "./_lib.js";
 
 interface ReqLike {
   method?: string;

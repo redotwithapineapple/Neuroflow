@@ -1,4 +1,4 @@
-import { applyCors, getServerConfig, PUBLIK_API_BASE, readSessionFromReq } from "./_lib";
+import { applyCors, getServerConfig, PUBLIK_API_BASE, readSessionFromReq } from "./_lib.js";
 
 interface ReqLike {
   method?: string;

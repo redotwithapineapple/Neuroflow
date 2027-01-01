@@ -62,32 +62,26 @@ export function StatsModal({
       const H = 400;
       canvas.width = W;
       canvas.height = H;
-
       ctx.fillStyle = "#070913";
       ctx.fillRect(0, 0, W, H);
-
       if (bgImg) {
         ctx.globalAlpha = 0.42;
         ctx.drawImage(bgImg, 0, 0, W, H);
         ctx.globalAlpha = 1;
       }
-
       const g1 = ctx.createRadialGradient(640, 80, 10, 640, 80, 360);
       g1.addColorStop(0, accentColor + "77");
       g1.addColorStop(1, "rgba(7,9,19,0)");
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, W, H);
-
       const g2 = ctx.createRadialGradient(140, 360, 10, 140, 360, 320);
       g2.addColorStop(0, accentSecondary + "66");
       g2.addColorStop(1, "rgba(7,9,19,0)");
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, W, H);
-
       ctx.strokeStyle = "rgba(255,255,255,0.18)";
       ctx.lineWidth = 2;
       ctx.strokeRect(24, 24, W - 48, H - 48);
-
       ctx.fillStyle = "rgba(255,255,255,0.78)";
       ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillText("NEUROFLOW", 56, 78);
@@ -96,21 +90,17 @@ export function StatsModal({
         ctx.font = "600 14px -apple-system, BlinkMacSystemFont, sans-serif";
         ctx.fillText(`FLOW CLUB · @${memberHandle || "member"}`, 520, 78);
       }
-
       ctx.fillStyle = "#ffffff";
       ctx.font = "600 50px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillText(`${stats.totalMinutes} min`, 56, 178);
-
       ctx.fillStyle = "rgba(226,232,240,0.82)";
       ctx.font = "400 20px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillText(`${pillarLabel} · ${worldName}`, 56, 218);
-
       ctx.fillStyle = "rgba(255,255,255,0.9)";
       ctx.font = "600 22px ui-monospace, monospace";
       ctx.fillText(`${rank}`, 56, 314);
       ctx.fillText(`${stats.sessions} sessions`, 250, 314);
       ctx.fillText(`${stats.streak}-day streak`, 470, 314);
-
       ctx.fillStyle = "rgba(255,255,255,0.46)";
       ctx.font = "400 14px -apple-system, BlinkMacSystemFont, sans-serif";
       ctx.fillText("Private on your device · NeuroFlow", 56, 352);
@@ -130,6 +120,7 @@ export function StatsModal({
 
   const days = getLast7Days();
   const maxMin = Math.max(15, ...days.map((d) => stats.dailyMinutes[d.key] ?? 0));
+  const memberThemes = THEME_PRESETS.filter((t) => t.memberOnly);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -140,8 +131,6 @@ export function StatsModal({
     a.download = `neuroflow-summary-${todayKey()}.png`;
     a.click();
   };
-
-  const memberThemes = THEME_PRESETS.filter((t) => t.memberOnly);
 
   return (
     <div className="backdrop" onClick={onClose}>
@@ -175,22 +164,10 @@ export function StatsModal({
           {tab === "overview" && (
             <>
               <div className="metric-grid">
-                <div className="metric-card">
-                  <div className="metric-label">Total Time</div>
-                  <div className="metric-value tabular-nums">{stats.totalMinutes}m</div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">Sessions</div>
-                  <div className="metric-value tabular-nums">{stats.sessions}</div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">Streak</div>
-                  <div className="metric-value tabular-nums">{stats.streak}d</div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-label">Worlds</div>
-                  <div className="metric-value tabular-nums">{visitedCount}/48</div>
-                </div>
+                <div className="metric-card"><div className="metric-label">Total Time</div><div className="metric-value tabular-nums">{stats.totalMinutes}m</div></div>
+                <div className="metric-card"><div className="metric-label">Sessions</div><div className="metric-value tabular-nums">{stats.sessions}</div></div>
+                <div className="metric-card"><div className="metric-label">Streak</div><div className="metric-value tabular-nums">{stats.streak}d</div></div>
+                <div className="metric-card"><div className="metric-label">Worlds</div><div className="metric-value tabular-nums">{visitedCount}/48</div></div>
               </div>
 
               <div className="chart-7d">
@@ -233,10 +210,10 @@ export function StatsModal({
 
           {tab === "club" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="mixer-row">
-                <div className="mixer-label">{isMember ? `Welcome, @${memberHandle || "member"}` : "Free forever — richer with Flow Club"}</div>
+              <div className="mixer-row" style={{ borderColor: "rgba(52, 211, 153, 0.35)", background: "rgba(16, 185, 129, 0.08)" }}>
+                <div className="mixer-label">{isMember ? `Welcome, @${memberHandle || "member"}` : "Member unlocks are 100% free ($0)"}</div>
                 <div className="mixer-desc">
-                  All 48 worlds, the 10-layer mixer, breathing pacer, and core themes are 100% free with no login wall. Signing in with Publik unlocks extra polish and AI Studio.
+                  Member unlocks are 100% free — just sign in with a Publik account. No credit card, subscription, or payment required.
                 </div>
               </div>
 
@@ -244,25 +221,25 @@ export function StatsModal({
                 <div className="mixer-row">
                   <div className="mixer-label">Guest</div>
                   <div className="mixer-desc"><Check size={12} /> All 48 Sensory Worlds</div>
-                  <div className="mixer-desc"><Check size={12} /> 10-Layer Mixer &amp; Macros</div>
-                  <div className="mixer-desc"><Check size={12} /> 11 Core Themes &amp; 3 Orb Styles</div>
+                  <div className="mixer-desc"><Check size={12} /> 4-Tab Sound Studio &amp; 12 SFX</div>
+                  <div className="mixer-desc"><Check size={12} /> 10 Core Themes &amp; 3 Orb Styles</div>
                   <div className="mixer-desc"><Check size={12} /> 3 Saved Custom Mixes</div>
                 </div>
                 <div className="mixer-row" style={{ borderColor: "rgba(var(--accent-rgb), 0.5)" }}>
                   <div className="mixer-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
                     <Sparkles size={13} color="var(--accent-2)" />
-                    <span>Publik Member</span>
+                    <span>Publik Member (Free)</span>
                   </div>
-                  <div className="mixer-desc"><Check size={12} /> Aurora Prism, Solar Gold &amp; Sakura Dusk</div>
+                  <div className="mixer-desc"><Check size={12} /> Ember Velvet, Sakura Dusk, Solar Gold &amp; Aurora Prism</div>
                   <div className="mixer-desc"><Check size={12} /> Constellation, Pulse Horizon &amp; Lotus Orbs</div>
                   <div className="mixer-desc"><Check size={12} /> Warm Marimba &amp; Bowl Chime Voices</div>
-                  <div className="mixer-desc"><Check size={12} /> Unlimited Mixes &amp; AI Studio Access</div>
+                  <div className="mixer-desc"><Check size={12} /> Unlimited Mixes &amp; Share Codes</div>
                 </div>
               </div>
 
               <div>
-                <div className="mixer-desc" style={{ marginBottom: 6 }}>Member Theme Previews</div>
-                <div className="metric-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>4 Free Member Themes ($0 with Publik Sign-In)</div>
+                <div className="theme-grid" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
                   {memberThemes.map((t) => (
                     <div key={t.id} style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>
                       <div style={{ height: 34, background: `linear-gradient(135deg, ${t.gradient[0]}, ${t.gradient[1]}, ${t.gradient[2]})` }} />
@@ -274,7 +251,7 @@ export function StatsModal({
 
               {!isMember && (
                 <button type="button" className="btn btn-primary" onClick={() => { onClose(); onOpenPublik(); }}>
-                  Sign in with publik
+                  Sign in with publik (Free)
                 </button>
               )}
             </div>

@@ -3,9 +3,16 @@ import { EntrainmentEngine } from "./entrainment";
 import { MusicEngine } from "./music";
 import { NatureEngine } from "./nature";
 import { NoiseEngine } from "./noise";
+import { SfxEngine } from "./sfx";
 import { createSpatialChannel, type SpatialChannel } from "./spatial";
 import { UiSoundEngine } from "./uiSounds";
-import type { AnalyzerSnapshot, EngineParams, LayerKey, MixLevels } from "./types";
+import type {
+  AnalyzerSnapshot,
+  EngineParams,
+  LayerKey,
+  LimiterPreset,
+  MixLevels
+} from "./types";
 
 function makeSoftClipCurve(drive = 1.15): Float32Array<ArrayBuffer> {
   const samples = 1024;
@@ -27,6 +34,15 @@ function effectiveLayerLevel(key: LayerKey, params: EngineParams): number {
   return base;
 }
 
+const LIMITER_PROFILES: Record<
+  LimiterPreset,
+  { compThresh: number; compRatio: number; compRelease: number; limThresh: number; limRatio: number }
+> = {
+  gentle: { compThresh: -11, compRatio: 1.8, compRelease: 0.35, limThresh: -1.0, limRatio: 12 },
+  balanced: { compThresh: -14, compRatio: 2.6, compRelease: 0.25, limThresh: -1.5, limRatio: 16 },
+  "night-flat": { compThresh: -22, compRatio: 4.5, compRelease: 0.42, limThresh: -3.5, limRatio: 20 }
+};
+
 interface MediaSessionHandlers {
   onPlay: () => void;
   onPause: () => void;
@@ -46,11 +62,19 @@ export class NeuroAudioEngine {
   private warmShelf: BiquadFilterNode | null = null;
   private mudDip: BiquadFilterNode | null = null;
   private airShelf: BiquadFilterNode | null = null;
+  private softClipper: WaveShaperNode | null = null;
+  private compressor: DynamicsCompressorNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
+
+  // Mid/side stereo width matrix nodes
+  private sideGainL: GainNode | null = null;
+  private sideGainR: GainNode | null = null;
 
   private noise: NoiseEngine | null = null;
   private entrainment: EntrainmentEngine | null = null;
   private music: MusicEngine | null = null;
   private nature: NatureEngine | null = null;
+  private sfx: SfxEngine | null = null;
   private musicSpatial: SpatialChannel | null = null;
   private natureSpatial: SpatialChannel | null = null;
   private analyzer: AudioAnalyzer | null = null;
@@ -61,6 +85,9 @@ export class NeuroAudioEngine {
   private playing = false;
   private lastParams: EngineParams | null = null;
   private lastEffectiveMix: MixLevels | undefined = undefined;
+  private lastTapeSat = 0.18;
+  private evolveTimer: number | null = null;
+  private evolvePhase = 0;
   private wakeLock: WakeLockSentinelLike | null = null;
 
   private ensureContext(): AudioContext {
@@ -81,8 +108,8 @@ export class NeuroAudioEngine {
     const ctx = this.ensureContext();
 
     // Master mastering chain:
-    // masterBus -> warmShelf (190 Hz) -> mudDip (340 Hz, -2.2 dB) -> airShelf (8.2 kHz, +1.0 dB)
-    // -> masterHPF (26 Hz) -> masterLPF -> softClipper -> compressor -> limiter -> masterGain -> analyser -> destination
+    // masterBus -> warmShelf (190 Hz) -> mudDip (340 Hz) -> airShelf (8.2 kHz)
+    // -> masterHPF -> masterLPF -> mid/side stereoWidth -> softClipper -> compressor -> limiter -> masterGain -> analyser -> destination
     const masterBus = ctx.createGain();
     masterBus.gain.value = 1.0;
 
@@ -104,7 +131,7 @@ export class NeuroAudioEngine {
 
     this.masterHPF = ctx.createBiquadFilter();
     this.masterHPF.type = "highpass";
-    this.masterHPF.frequency.value = 26;
+    this.masterHPF.frequency.value = 28;
     this.masterHPF.Q.value = 0.707;
 
     this.masterLPF = ctx.createBiquadFilter();
@@ -112,23 +139,56 @@ export class NeuroAudioEngine {
     this.masterLPF.frequency.value = 11000;
     this.masterLPF.Q.value = 0.55;
 
-    const softClipper = ctx.createWaveShaper();
-    softClipper.curve = makeSoftClipCurve(1.15);
-    softClipper.oversample = "2x";
+    // Mid/Side Stereo Width processor
+    const splitter = ctx.createChannelSplitter(2);
+    const merger = ctx.createChannelMerger(2);
+    const midSumL = ctx.createGain();
+    midSumL.gain.value = 0.5;
+    const midSumR = ctx.createGain();
+    midSumR.gain.value = 0.5;
+    const invR = ctx.createGain();
+    invR.gain.value = -0.5;
+    const sidePosL = ctx.createGain();
+    sidePosL.gain.value = 0.5;
 
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -14;
-    compressor.knee.value = 20;
-    compressor.ratio.value = 2.6;
-    compressor.attack.value = 0.02;
-    compressor.release.value = 0.25;
+    this.sideGainL = ctx.createGain();
+    this.sideGainL.gain.value = 1.0;
+    this.sideGainR = ctx.createGain();
+    this.sideGainR.gain.value = -1.0;
 
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1.5;
-    limiter.knee.value = 2;
-    limiter.ratio.value = 16;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.08;
+    const midNode = ctx.createGain();
+    midNode.gain.value = 1.0;
+    const sideNode = ctx.createGain();
+    sideNode.gain.value = 1.0;
+
+    this.masterLPF.connect(splitter);
+    splitter.connect(midSumL, 0).connect(midNode);
+    splitter.connect(midSumR, 1).connect(midNode);
+    splitter.connect(sidePosL, 0).connect(sideNode);
+    splitter.connect(invR, 1).connect(sideNode);
+
+    midNode.connect(merger, 0, 0);
+    midNode.connect(merger, 0, 1);
+    sideNode.connect(this.sideGainL).connect(merger, 0, 0);
+    sideNode.connect(this.sideGainR).connect(merger, 0, 1);
+
+    this.softClipper = ctx.createWaveShaper();
+    this.softClipper.curve = makeSoftClipCurve(1.0 + this.lastTapeSat * 1.4);
+    this.softClipper.oversample = "2x";
+
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compressor.threshold.value = -14;
+    this.compressor.knee.value = 20;
+    this.compressor.ratio.value = 2.6;
+    this.compressor.attack.value = 0.02;
+    this.compressor.release.value = 0.25;
+
+    this.limiter = ctx.createDynamicsCompressor();
+    this.limiter.threshold.value = -1.5;
+    this.limiter.knee.value = 2;
+    this.limiter.ratio.value = 16;
+    this.limiter.attack.value = 0.002;
+    this.limiter.release.value = 0.08;
 
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = 0.0001;
@@ -140,10 +200,12 @@ export class NeuroAudioEngine {
       .connect(this.mudDip)
       .connect(this.airShelf)
       .connect(this.masterHPF)
-      .connect(this.masterLPF)
-      .connect(softClipper)
-      .connect(compressor)
-      .connect(limiter)
+      .connect(this.masterLPF);
+
+    merger
+      .connect(this.softClipper)
+      .connect(this.compressor)
+      .connect(this.limiter)
       .connect(this.masterGain)
       .connect(this.analyzer.node)
       .connect(ctx.destination);
@@ -165,10 +227,49 @@ export class NeuroAudioEngine {
       this.noise.pinkBuffer,
       this.noise.whiteBuffer
     );
+    this.sfx = new SfxEngine(
+      ctx,
+      this.natureSpatial.input,
+      this.noise.pinkBuffer,
+      this.noise.whiteBuffer
+    );
 
     this.initialized = true;
     if (this.lastParams) {
       this.applyParams(this.lastParams, 0.12);
+    }
+  }
+
+  private startAutoEvolve(): void {
+    if (this.evolveTimer !== null) return;
+    this.evolveTimer = window.setInterval(() => {
+      if (!this.playing || !this.lastParams?.masterRack.autoEvolve) return;
+      this.evolvePhase += 0.18;
+      const d1 = Math.sin(this.evolvePhase) * 0.07;
+      const d2 = Math.cos(this.evolvePhase * 0.7) * 0.06;
+      const p = this.lastParams;
+      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+      this.noise?.setLevels(
+        clamp01(effectiveLayerLevel("brown", p) + d1 * 0.5),
+        clamp01(effectiveLayerLevel("pinkWhite", p) - d2 * 0.5),
+        1.8
+      );
+      this.nature?.setLevels(
+        clamp01(effectiveLayerLevel("rain", p) + d2),
+        clamp01(effectiveLayerLevel("ocean", p) - d1),
+        clamp01(effectiveLayerLevel("wind", p) + d1),
+        effectiveLayerLevel("hearth", p),
+        p.thunderChance,
+        1.8,
+        p.layerTuning
+      );
+    }, 2400);
+  }
+
+  private stopAutoEvolve(): void {
+    if (this.evolveTimer !== null) {
+      window.clearInterval(this.evolveTimer);
+      this.evolveTimer = null;
     }
   }
 
@@ -188,6 +289,8 @@ export class NeuroAudioEngine {
     this.applyParams(params, 0.25);
     this.music?.setActive(true);
     this.nature?.setActive(true);
+    this.sfx?.setActive(true);
+    this.startAutoEvolve();
 
     if (this.masterGain) {
       const target = params.muted ? 0.0001 : Math.max(0.0001, params.masterVolume);
@@ -202,6 +305,7 @@ export class NeuroAudioEngine {
 
   pause(fadeOutSec = 0.9): void {
     this.playing = false;
+    this.stopAutoEvolve();
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const dur = Math.max(0.35, Math.min(2.0, fadeOutSec));
@@ -212,6 +316,7 @@ export class NeuroAudioEngine {
       if (!this.playing) {
         this.music?.setActive(false);
         this.nature?.setActive(false);
+        this.sfx?.setActive(false);
       }
     }, Math.ceil(dur * 1000) + 60);
   }
@@ -245,9 +350,18 @@ export class NeuroAudioEngine {
 
     const now = this.ctx.currentTime;
     const tc = Math.max(0.03, rampSec / 3);
+    const rack = params.masterRack;
+    const tuning = params.layerTuning;
 
     this.noise?.setLevels(eff.brown, eff.pinkWhite, rampSec);
-    this.noise?.setSpectralFilters(params.lpfHz, params.hpfHz, params.warmthBias, rampSec);
+    this.noise?.setSpectralFilters(
+      params.lpfHz,
+      params.hpfHz,
+      params.warmthBias,
+      rampSec,
+      tuning.brown,
+      tuning.pinkWhite
+    );
 
     this.entrainment?.update(
       params.beatHz,
@@ -257,8 +371,12 @@ export class NeuroAudioEngine {
       params.binauralBlend,
       params.isochronicBlend,
       params.amDepthScale,
-      rampSec
+      rampSec,
+      tuning.entrainment
     );
+
+    const effectiveReverbMix = Math.max(0, Math.min(0.85, rack.reverbMix));
+    const effectiveReverbSize = Math.max(0.6, Math.min(6.0, rack.reverbDecay));
 
     this.music?.setLevels(eff.keys, eff.pad, eff.subBass, rampSec);
     this.music?.setMusicalParams(
@@ -267,9 +385,14 @@ export class NeuroAudioEngine {
       params.noteCadenceMs,
       params.musicDensity,
       params.bowlMode,
-      params.reverbSize,
-      params.reverbWet,
-      params.carrierHz
+      effectiveReverbSize,
+      effectiveReverbMix,
+      params.carrierHz,
+      tuning.keys,
+      tuning.pad,
+      tuning.subBass,
+      rack.roomSpace,
+      rack.lofiWow
     );
 
     this.nature?.setLevels(
@@ -278,24 +401,41 @@ export class NeuroAudioEngine {
       eff.wind,
       eff.hearth,
       params.thunderChance,
-      rampSec
+      rampSec,
+      tuning
     );
+
+    this.sfx?.update(params.sfx, params.scale, params.rootHz, Math.min(0.5, rampSec));
 
     this.musicSpatial?.setEnabled(params.spatialDrift, Math.max(0.5, rampSec));
     this.natureSpatial?.setEnabled(params.spatialDrift, Math.max(0.5, rampSec));
 
-    const warmthDb = Math.max(-1.0, Math.min(1.5, 0.9 + params.warmthBias * 0.6));
+    // Master EQ rack
+    const warmthDb = Math.max(-6, Math.min(6, rack.bassWarmthDb + params.warmthBias * 0.6));
     this.warmShelf?.gain.setTargetAtTime(warmthDb, now, tc);
-    this.masterLPF?.frequency.setTargetAtTime(
-      Math.min(16000, Math.max(900, params.lpfHz)),
-      now,
-      tc
-    );
-    this.masterHPF?.frequency.setTargetAtTime(
-      Math.min(120, Math.max(22, params.hpfHz * 0.75)),
-      now,
-      tc
-    );
+    this.mudDip?.gain.setTargetAtTime(Math.max(-6, Math.min(0, rack.mudDipDb)), now, tc);
+    this.airShelf?.gain.setTargetAtTime(Math.max(-6, Math.min(6, rack.airDb)), now, tc);
+    this.masterHPF?.frequency.setTargetAtTime(Math.max(20, Math.min(140, rack.lowCutHz)), now, tc);
+    this.masterLPF?.frequency.setTargetAtTime(Math.min(16000, Math.max(900, params.lpfHz)), now, tc);
+
+    // Mid/side stereo width
+    const width = Math.max(0, Math.min(1.5, rack.stereoWidth));
+    this.sideGainL?.gain.setTargetAtTime(width, now, tc);
+    this.sideGainR?.gain.setTargetAtTime(-width, now, tc);
+
+    // Soft tape saturation curve update (only when changed noticeably)
+    if (this.softClipper && Math.abs(rack.tapeSaturation - this.lastTapeSat) > 0.04) {
+      this.lastTapeSat = rack.tapeSaturation;
+      this.softClipper.curve = makeSoftClipCurve(1.0 + rack.tapeSaturation * 1.45);
+    }
+
+    // Compressor / limiter preset
+    const lim = LIMITER_PROFILES[rack.limiterPreset];
+    this.compressor?.threshold.setTargetAtTime(lim.compThresh, now, tc);
+    this.compressor?.ratio.setTargetAtTime(lim.compRatio, now, tc);
+    this.compressor?.release.setTargetAtTime(lim.compRelease, now, tc);
+    this.limiter?.threshold.setTargetAtTime(lim.limThresh, now, tc);
+    this.limiter?.ratio.setTargetAtTime(lim.limRatio, now, tc);
 
     if (this.playing && this.masterGain) {
       const target = params.muted ? 0.0001 : Math.max(0.0001, params.masterVolume);
@@ -329,6 +469,7 @@ export class NeuroAudioEngine {
     return this.analyzer.sample(
       metrics.targetHz,
       metrics.amDepthPct,
+      metrics.configuredDepthPct,
       metrics.amEnvelope,
       this.playing,
       this.lastEffectiveMix
@@ -385,10 +526,12 @@ export class NeuroAudioEngine {
   }
 
   dispose(): void {
+    this.stopAutoEvolve();
     this.noise?.dispose();
     this.entrainment?.dispose();
     this.music?.dispose();
     this.nature?.dispose();
+    this.sfx?.dispose();
     this.musicSpatial?.dispose();
     this.natureSpatial?.dispose();
     this.ctx?.close().catch(() => undefined);

@@ -1,4 +1,5 @@
-// Seamless procedural noise buffers with anti-mud frequency carving.
+// Seamless procedural noise buffers with anti-mud frequency carving & deep per-layer shaping.
+import type { AirColor, BrownTexture, LayerTuningState } from "./types";
 
 export function createWhiteNoiseBuffer(ctx: AudioContext, seconds = 12): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * seconds);
@@ -88,15 +89,41 @@ export function createOUBrownNoiseBuffer(
   return buffer;
 }
 
+const BROWN_TEXTURE_PROFILE: Record<BrownTexture, { hpfBias: number; lpfScale: number; q: number; midPeakDb: number; midHz: number }> = {
+  velvet: { hpfBias: 0, lpfScale: 1.0, q: 0.62, midPeakDb: -1.5, midHz: 320 },
+  "deep-blanket": { hpfBias: -10, lpfScale: 0.68, q: 0.55, midPeakDb: 1.2, midHz: 140 },
+  "cabin-air": { hpfBias: 24, lpfScale: 1.35, q: 0.9, midPeakDb: 2.5, midHz: 260 },
+  "soft-rumble": { hpfBias: -12, lpfScale: 0.54, q: 0.72, midPeakDb: 2.0, midHz: 110 },
+  "warm-waterfall": { hpfBias: 36, lpfScale: 1.85, q: 0.58, midPeakDb: 1.5, midHz: 520 }
+};
+
+const AIR_COLOR_PROFILE: Record<AirColor, { pink: number; white: number; hpf: number; shelfDb: number; lpfScale: number; fanQ: number }> = {
+  pink: { pink: 0.88, white: 0.08, hpf: 185, shelfDb: -4.0, lpfScale: 1.0, fanQ: 0.55 },
+  white: { pink: 0.14, white: 0.62, hpf: 220, shelfDb: -2.0, lpfScale: 1.28, fanQ: 0.5 },
+  "blue-soft": { pink: 0.25, white: 0.52, hpf: 480, shelfDb: -5.5, lpfScale: 1.45, fanQ: 0.65 },
+  "box-fan": { pink: 0.78, white: 0.18, hpf: 150, shelfDb: -1.5, lpfScale: 0.62, fanQ: 1.35 },
+  "tape-air": { pink: 0.52, white: 0.26, hpf: 360, shelfDb: -4.5, lpfScale: 0.86, fanQ: 0.85 }
+};
+
 export class NoiseEngine {
   private ctx: AudioContext;
   private brownGain: GainNode;
   private pinkWhiteGain: GainNode;
   private brownLPF: BiquadFilterNode;
   private brownHPF: BiquadFilterNode;
+  private brownColor: BiquadFilterNode;
+  private brownPan: StereoPannerNode;
+
+  private pinkMix: GainNode;
+  private whiteMix: GainNode;
   private airLPF: BiquadFilterNode;
   private airHPF: BiquadFilterNode;
   private airLowShelf: BiquadFilterNode;
+  private airPan: StereoPannerNode;
+  private airWidthL: StereoPannerNode;
+  private airWidthR: StereoPannerNode;
+  private airWidthSplit: ChannelSplitterNode;
+
   private sources: AudioBufferSourceNode[] = [];
   readonly whiteBuffer: AudioBuffer;
   readonly pinkBuffer: AudioBuffer;
@@ -108,7 +135,7 @@ export class NoiseEngine {
     this.pinkBuffer = createPinkNoiseBuffer(ctx, 16);
     const brownBuffer = createOUBrownNoiseBuffer(ctx, 16, 0.998);
 
-    // Brown noise path: carved above 38 Hz and warmly tamed below 240–720 Hz
+    // Brown noise path: carved above 24–140 Hz, warmly tamed LP + texture peak + pan
     this.brownHPF = ctx.createBiquadFilter();
     this.brownHPF.type = "highpass";
     this.brownHPF.frequency.value = 38;
@@ -119,6 +146,15 @@ export class NoiseEngine {
     this.brownLPF.frequency.value = 460;
     this.brownLPF.Q.value = 0.62;
 
+    this.brownColor = ctx.createBiquadFilter();
+    this.brownColor.type = "peaking";
+    this.brownColor.frequency.value = 320;
+    this.brownColor.Q.value = 0.85;
+    this.brownColor.gain.value = -1.5;
+
+    this.brownPan = ctx.createStereoPanner();
+    this.brownPan.pan.value = 0;
+
     this.brownGain = ctx.createGain();
     this.brownGain.gain.value = 0.0001;
 
@@ -127,28 +163,30 @@ export class NoiseEngine {
     brownSrc.loop = true;
     brownSrc.connect(this.brownHPF);
     this.brownHPF.connect(this.brownLPF);
-    this.brownLPF.connect(this.brownGain);
-    this.brownGain.connect(destination);
+    this.brownLPF.connect(this.brownColor);
+    this.brownColor.connect(this.brownGain);
+    this.brownGain.connect(this.brownPan);
+    this.brownPan.connect(destination);
     brownSrc.start();
     this.sources.push(brownSrc);
 
-    // Silky pink/white soft-air path: HPF at 185 Hz clears mud, LPF tames static
-    const pinkMix = ctx.createGain();
-    pinkMix.gain.value = 0.88;
-    const whiteMix = ctx.createGain();
-    whiteMix.gain.value = 0.08;
+    // Silky pink/white/blue/fan/tape soft-air path with adjustable stereo width & pan
+    this.pinkMix = ctx.createGain();
+    this.pinkMix.gain.value = 0.88;
+    this.whiteMix = ctx.createGain();
+    this.whiteMix.gain.value = 0.08;
 
     const pinkSrc = ctx.createBufferSource();
     pinkSrc.buffer = this.pinkBuffer;
     pinkSrc.loop = true;
-    pinkSrc.connect(pinkMix);
+    pinkSrc.connect(this.pinkMix);
     pinkSrc.start();
     this.sources.push(pinkSrc);
 
     const whiteSrc = ctx.createBufferSource();
     whiteSrc.buffer = this.whiteBuffer;
     whiteSrc.loop = true;
-    whiteSrc.connect(whiteMix);
+    whiteSrc.connect(this.whiteMix);
     whiteSrc.start();
     this.sources.push(whiteSrc);
 
@@ -170,34 +208,75 @@ export class NoiseEngine {
     this.pinkWhiteGain = ctx.createGain();
     this.pinkWhiteGain.gain.value = 0.0001;
 
-    pinkMix.connect(this.airHPF);
-    whiteMix.connect(this.airHPF);
+    this.airWidthSplit = ctx.createChannelSplitter(2);
+    this.airWidthL = ctx.createStereoPanner();
+    this.airWidthL.pan.value = -0.75;
+    this.airWidthR = ctx.createStereoPanner();
+    this.airWidthR.pan.value = 0.75;
+
+    this.airPan = ctx.createStereoPanner();
+    this.airPan.pan.value = 0;
+
+    this.pinkMix.connect(this.airHPF);
+    this.whiteMix.connect(this.airHPF);
     this.airHPF.connect(this.airLowShelf);
     this.airLowShelf.connect(this.airLPF);
     this.airLPF.connect(this.pinkWhiteGain);
-    this.pinkWhiteGain.connect(destination);
+    this.pinkWhiteGain.connect(this.airWidthSplit);
+    this.airWidthSplit.connect(this.airWidthL, 0);
+    this.airWidthSplit.connect(this.airWidthR, 1);
+    this.airWidthL.connect(this.airPan);
+    this.airWidthR.connect(this.airPan);
+    this.airPan.connect(destination);
   }
 
   setLevels(brown: number, pinkWhite: number, rampSec = 0.8): void {
     const now = this.ctx.currentTime;
     const tc = Math.max(0.03, rampSec / 3);
-    // Rebalanced max gain prevents low-end roar while keeping blanket worlds lush
     this.brownGain.gain.setTargetAtTime(Math.max(0, brown) * 0.28, now, tc);
     this.pinkWhiteGain.gain.setTargetAtTime(Math.max(0, pinkWhite) * 0.18, now, tc);
   }
 
-  setSpectralFilters(lpfHz: number, hpfHz: number, warmthBias: number, rampSec = 0.8): void {
+  setSpectralFilters(
+    lpfHz: number,
+    hpfHz: number,
+    warmthBias: number,
+    rampSec = 0.8,
+    brownTuning?: LayerTuningState["brown"],
+    airTuning?: LayerTuningState["pinkWhite"]
+  ): void {
     const now = this.ctx.currentTime;
     const tc = Math.max(0.04, rampSec / 3);
     const tilt = Math.pow(2, -warmthBias * 0.65);
 
-    const brownCut = Math.min(720, Math.max(220, lpfHz * 0.08 * tilt));
-    const airCut = Math.min(8200, Math.max(2200, lpfHz * 0.68 * tilt));
-    const safeBrownHpf = Math.min(90, Math.max(38, hpfHz));
+    const bProf = BROWN_TEXTURE_PROFILE[brownTuning?.texture ?? "velvet"];
+    const baseBrownCut = brownTuning ? brownTuning.lpfHz : lpfHz * 0.08 * tilt;
+    const brownCut = Math.min(1400, Math.max(180, baseBrownCut * bProf.lpfScale));
+    const baseBrownHpf = brownTuning ? brownTuning.hpfHz : hpfHz;
+    const safeBrownHpf = Math.min(150, Math.max(24, baseBrownHpf + bProf.hpfBias));
 
     this.brownLPF.frequency.setTargetAtTime(brownCut, now, tc);
+    this.brownLPF.Q.setTargetAtTime(bProf.q, now, tc);
     this.brownHPF.frequency.setTargetAtTime(safeBrownHpf, now, tc);
+    this.brownColor.frequency.setTargetAtTime(bProf.midHz, now, tc);
+    this.brownColor.gain.setTargetAtTime(bProf.midPeakDb, now, tc);
+    this.brownPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, brownTuning?.pan ?? 0)), now, tc);
+
+    const aProf = AIR_COLOR_PROFILE[airTuning?.color ?? "pink"];
+    this.pinkMix.gain.setTargetAtTime(aProf.pink, now, tc);
+    this.whiteMix.gain.setTargetAtTime(aProf.white, now, tc);
+    this.airHPF.frequency.setTargetAtTime(aProf.hpf, now, tc);
+    this.airLowShelf.gain.setTargetAtTime(aProf.shelfDb, now, tc);
+
+    const baseAirCut = airTuning ? airTuning.lpfHz : lpfHz * 0.68 * tilt;
+    const airCut = Math.min(11500, Math.max(1200, baseAirCut * aProf.lpfScale));
     this.airLPF.frequency.setTargetAtTime(airCut, now, tc);
+    this.airLPF.Q.setTargetAtTime(aProf.fanQ, now, tc);
+
+    const width = Math.max(0, Math.min(1, airTuning?.stereoWidth ?? 0.75));
+    this.airWidthL.pan.setTargetAtTime(-width, now, tc);
+    this.airWidthR.pan.setTargetAtTime(width, now, tc);
+    this.airPan.pan.setTargetAtTime(Math.max(-1, Math.min(1, airTuning?.pan ?? 0)), now, tc);
   }
 
   dispose(): void {

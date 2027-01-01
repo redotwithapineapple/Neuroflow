@@ -108,6 +108,33 @@ export function CustomizeDrawer({
 
           {tab === "themes" && (
             <>
+              <div
+                className="mixer-row"
+                style={{
+                  padding: "10px 12px",
+                  background: "color-mix(in srgb, var(--accent) 10%, rgba(255,255,255,0.03))",
+                  borderColor: "color-mix(in srgb, var(--accent) 28%, rgba(255,255,255,0.1))",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10
+                }}
+              >
+                <span className="mixer-desc" style={{ color: "rgba(255,255,255,0.88)", fontSize: 12 }}>
+                  Member unlocks are <strong>100% free ($0)</strong> — just sign in with a Publik account. No credit card, subscription, or payment required.
+                </span>
+                {!isMember && (
+                  <button
+                    type="button"
+                    className="dock-pill-btn active"
+                    style={{ flexShrink: 0 }}
+                    onClick={onOpenPublik}
+                  >
+                    Sign in free
+                  </button>
+                )}
+              </div>
+
               <div className="theme-grid">
                 {THEME_PRESETS.map((theme) => {
                   const locked = Boolean(theme.memberOnly && !isMember);
@@ -117,9 +144,10 @@ export function CustomizeDrawer({
                       key={theme.id}
                       type="button"
                       className={`theme-card${active ? " active" : ""}`}
+                      title={locked ? "Free with Publik sign-in ($0)" : theme.description}
                       onClick={() => {
                         if (locked) {
-                          onNotify("Sign in with publik to unlock this Flow Club theme");
+                          onNotify("Free with Publik sign-in ($0) — no payment required");
                           onOpenPublik();
                           return;
                         }
@@ -132,7 +160,7 @@ export function CustomizeDrawer({
                           background: `linear-gradient(135deg, ${theme.gradient[0]} 0%, ${theme.gradient[1]} 55%, ${theme.gradient[2]} 100%)`
                         }}
                       >
-                        {locked && <span className="perk-badge">Member</span>}
+                        {locked && <span className="perk-badge" title="Free with Publik sign-in ($0)">Member · Free</span>}
                       </div>
                       <div style={{ padding: "8px 10px" }}>
                         <div className="world-card-name" style={{ fontSize: 12.5 }}>{theme.name}</div>
@@ -208,9 +236,10 @@ export function CustomizeDrawer({
                         key={orb.id}
                         type="button"
                         className={`world-card${customization.orbStyle === orb.id ? " active" : ""}`}
+                        title={locked ? "Free with Publik sign-in ($0)" : orb.desc}
                         onClick={() => {
                           if (locked) {
-                            onNotify("Sign in with publik to unlock this orb skin");
+                            onNotify("Free with Publik sign-in ($0) — no payment required");
                             onOpenPublik();
                             return;
                           }
@@ -220,7 +249,7 @@ export function CustomizeDrawer({
                         <div className="world-card-meta">
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                             <span className="world-card-name" style={{ fontSize: 12.5 }}>{orb.name}</span>
-                            {locked && <span className="perk-badge">Member</span>}
+                            {locked && <span className="perk-badge" title="Free with Publik sign-in ($0)">Member · Free</span>}
                           </div>
                           <div className="world-card-tagline">{orb.desc}</div>
                         </div>
@@ -461,9 +490,10 @@ export function CustomizeDrawer({
                         key={cv.id}
                         type="button"
                         className={`world-card${customization.chimeVoice === cv.id ? " active" : ""}`}
+                        title={locked ? "Free with Publik sign-in ($0)" : cv.name}
                         onClick={() => {
                           if (locked) {
-                            onNotify("Sign in with publik to unlock this chime voice");
+                            onNotify("Free with Publik sign-in ($0) — no payment required");
                             onOpenPublik();
                             return;
                           }
@@ -471,7 +501,7 @@ export function CustomizeDrawer({
                         }}
                       >
                         <span className="world-card-name" style={{ fontSize: 12.5 }}>{cv.name}</span>
-                        {locked && <span className="perk-badge" style={{ marginLeft: "auto" }}>Member</span>}
+                        {locked && <span className="perk-badge" style={{ marginLeft: "auto" }} title="Free with Publik sign-in ($0)">Member · Free</span>}
                       </button>
                     );
                   })}

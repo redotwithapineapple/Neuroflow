@@ -3,11 +3,14 @@ import type {
   ChimeVoice,
   MilestoneId,
   MixLevels,
+  MusicDensity,
   OrbStyleId,
   SessionStats,
   ThemePreset
 } from "../audio/types";
 
+// 4 Member-badged themes (100% FREE with Publik sign-in — $0, no card required):
+// Ember Velvet, Sakura Dusk, Solar Gold, Aurora Prism
 export const THEME_PRESETS: ThemePreset[] = [
   {
     id: "obsidian-indigo",
@@ -25,6 +28,7 @@ export const THEME_PRESETS: ThemePreset[] = [
     id: "ember-velvet",
     name: "Ember Velvet",
     description: "Warm hearth mahogany and amber radiance",
+    memberOnly: true,
     bgBase: "#120907",
     surfaceTint: "#20100d",
     accent: "#f97316",
@@ -209,13 +213,89 @@ export const CHIME_VOICES: { id: ChimeVoice; name: string; memberOnly?: boolean 
   { id: "bowl", name: "Bowl Resonance", memberOnly: true }
 ];
 
-export const MIXER_MACROS: { id: string; label: string; patch: Partial<MixLevels> }[] = [
-  { id: "more-melody", label: "More Melody", patch: { keys: 0.82, pad: 0.62, brown: 0.08, pinkWhite: 0.08, subBass: 0.05 } },
-  { id: "pure-focus", label: "Pure Focus Noise", patch: { entrainment: 0.72, brown: 0.42, pinkWhite: 0.44, keys: 0.06, pad: 0.14 } },
-  { id: "rain-heavy", label: "Rain Heavy", patch: { rain: 0.88, wind: 0.24, keys: 0.34, brown: 0.12 } },
-  { id: "cozy-warmth", label: "Cozy Warmth", patch: { hearth: 0.68, keys: 0.62, pad: 0.48, rain: 0.28, brown: 0.12 } },
-  { id: "airy-minimal", label: "Airy Minimal", patch: { keys: 0.32, pad: 0.36, pinkWhite: 0.22, wind: 0.28, brown: 0.05, subBass: 0.04 } },
-  { id: "bass-blanket", label: "Bass Blanket", patch: { brown: 0.68, subBass: 0.44, pad: 0.36, keys: 0.1, pinkWhite: 0.06 } }
+// Full coherent 10-layer macro snapshots (fixed: switching macros resets EVERY unlocked layer!)
+export interface MixerMacro {
+  id: string;
+  label: string;
+  description: string;
+  mix: MixLevels;
+  lpfHz: number;
+  binauralBlend: number;
+  isochronicBlend: number;
+  musicDensity: MusicDensity;
+}
+
+export const MIXER_MACROS: MixerMacro[] = [
+  {
+    id: "more-melody",
+    label: "More Melody",
+    description: "Forward felt piano & warm harmonic pads",
+    mix: { entrainment: 0.28, brown: 0.08, pinkWhite: 0.06, keys: 0.84, pad: 0.62, rain: 0.1, ocean: 0, wind: 0.06, hearth: 0.08, subBass: 0.05 },
+    lpfHz: 10800, binauralBlend: 0.16, isochronicBlend: 0.02, musicDensity: "lush"
+  },
+  {
+    id: "pure-focus",
+    label: "Pure Focus Noise",
+    description: "Crisp masking wash & rhythmic lift, no melody",
+    mix: { entrainment: 0.72, brown: 0.42, pinkWhite: 0.44, keys: 0, pad: 0.12, rain: 0, ocean: 0, wind: 0.06, hearth: 0, subBass: 0.08 },
+    lpfHz: 8400, binauralBlend: 0.34, isochronicBlend: 0.18, musicDensity: "sparse"
+  },
+  {
+    id: "rain-heavy",
+    label: "Rain Heavy",
+    description: "Rich canopy rainfall with sparse piano",
+    mix: { entrainment: 0.26, brown: 0.12, pinkWhite: 0.08, keys: 0.34, pad: 0.26, rain: 0.9, ocean: 0, wind: 0.24, hearth: 0.08, subBass: 0.06 },
+    lpfHz: 8600, binauralBlend: 0.14, isochronicBlend: 0, musicDensity: "sparse"
+  },
+  {
+    id: "cozy-warmth",
+    label: "Cozy Warmth",
+    description: "Delicate hearth crackle, soft rain & Rhodes",
+    mix: { entrainment: 0.28, brown: 0.12, pinkWhite: 0.06, keys: 0.64, pad: 0.46, rain: 0.28, ocean: 0, wind: 0, hearth: 0.7, subBass: 0.06 },
+    lpfHz: 7400, binauralBlend: 0.14, isochronicBlend: 0, musicDensity: "balanced"
+  },
+  {
+    id: "airy-minimal",
+    label: "Airy Minimal",
+    description: "Open sky breeze and light glass resonance",
+    mix: { entrainment: 0.24, brown: 0.04, pinkWhite: 0.2, keys: 0.36, pad: 0.38, rain: 0, ocean: 0.08, wind: 0.32, hearth: 0, subBass: 0.03 },
+    lpfHz: 11200, binauralBlend: 0.18, isochronicBlend: 0, musicDensity: "sparse"
+  },
+  {
+    id: "bass-blanket",
+    label: "Bass Blanket",
+    description: "Deep velvet brown noise & grounded drone",
+    mix: { entrainment: 0.32, brown: 0.7, pinkWhite: 0.06, keys: 0.08, pad: 0.34, rain: 0, ocean: 0.12, wind: 0, hearth: 0, subBass: 0.46 },
+    lpfHz: 3400, binauralBlend: 0.18, isochronicBlend: 0.02, musicDensity: "sparse"
+  },
+  {
+    id: "late-study",
+    label: "Late Study",
+    description: "Balanced midnight piano, soft air & focus pulse",
+    mix: { entrainment: 0.56, brown: 0.18, pinkWhite: 0.16, keys: 0.62, pad: 0.36, rain: 0.22, ocean: 0, wind: 0, hearth: 0.22, subBass: 0.08 },
+    lpfHz: 8800, binauralBlend: 0.24, isochronicBlend: 0.06, musicDensity: "balanced"
+  },
+  {
+    id: "deep-sleep",
+    label: "Deep Sleep",
+    description: "Slow surf, soft brown hush & darkened tone",
+    mix: { entrainment: 0.28, brown: 0.46, pinkWhite: 0.04, keys: 0.1, pad: 0.32, rain: 0.16, ocean: 0.42, wind: 0, hearth: 0, subBass: 0.24 },
+    lpfHz: 3800, binauralBlend: 0.16, isochronicBlend: 0, musicDensity: "sparse"
+  },
+  {
+    id: "forest-zen",
+    label: "Forest Zen",
+    description: "Leafy wind, clear chimes & open stillness",
+    mix: { entrainment: 0.26, brown: 0.06, pinkWhite: 0.08, keys: 0.48, pad: 0.44, rain: 0.14, ocean: 0, wind: 0.62, hearth: 0, subBass: 0.04 },
+    lpfHz: 9400, binauralBlend: 0.2, isochronicBlend: 0, musicDensity: "balanced"
+  },
+  {
+    id: "thunderstorm",
+    label: "Thunderstorm",
+    description: "Heavy rain, coastal wind & low stormy bed",
+    mix: { entrainment: 0.22, brown: 0.2, pinkWhite: 0.1, keys: 0.16, pad: 0.22, rain: 0.86, ocean: 0.36, wind: 0.42, hearth: 0, subBass: 0.14 },
+    lpfHz: 7200, binauralBlend: 0.14, isochronicBlend: 0, musicDensity: "sparse"
+  }
 ];
 
 export interface MilestoneDef {

@@ -12,14 +12,19 @@ import type {
   FocusPlanState,
   LayerKey,
   LayerMuteSolo,
+  LayerTuningState,
+  MasterRackState,
   MixLevels,
+  MixSnapshot,
   NeuralEffectLevel,
   PillarId,
-  SensoryWorld
+  SensoryWorld,
+  SfxKey,
+  SfxState
 } from "./audio/types";
 import { BREATHING_PRESETS } from "./data/breathing";
 import { getBandName, getSubMode, PILLARS } from "./data/modes";
-import { getThemeById } from "./data/themes";
+import { getThemeById, type MixerMacro } from "./data/themes";
 import { getWorldById, SENSORY_WORLDS } from "./data/worlds";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useLongPressHints } from "./hooks/useLongPressHints";
@@ -31,6 +36,7 @@ import {
 } from "./lib/backdropDb";
 import {
   APP_VERSION,
+  defaultUnconfiguredStatus,
   fetchPublikStatus,
   hasStoredPublikSessionFlag,
   type Publik402Payload,
@@ -127,6 +133,11 @@ export default function App() {
 
   const [mix, setMix] = useState<MixLevels>({ ...initialWorld.mix });
   const [undoMixSnapshot, setUndoMixSnapshot] = useState<{ mix: MixLevels; lpfHz: number; beatHz: number } | null>(null);
+  const [historyPast, setHistoryPast] = useState<MixSnapshot[]>([]);
+  const [historyFuture, setHistoryFuture] = useState<MixSnapshot[]>([]);
+  const [slotA, setSlotA] = useState<MixSnapshot | null>(null);
+  const [slotB, setSlotB] = useState<MixSnapshot | null>(null);
+  const [activeSlot, setActiveSlot] = useState<"A" | "B">("A");
   const [muteSolo, setMuteSolo] = useState<LayerMuteSolo>({
     muted: { ...EMPTY_FLAGS },
     soloed: null,
@@ -141,6 +152,7 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [sanctuary, setSanctuary] = useState(false);
   const [overlay, setOverlay] = useState<OverlayKind>(null);
+  const [aiOpenByok, setAiOpenByok] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Publik account & AI state
@@ -198,11 +210,16 @@ export default function App() {
   }, []);
 
   // Only check Publik session automatically if the user has previously signed in
-  const refreshPublik = useCallback(async (provision = false) => {
+  const refreshPublik = useCallback(async (provision = false): Promise<PublikClientStatus> => {
     setPublikLoading(true);
     try {
       const next = await fetchPublikStatus(provision);
       setPublikStatus(next);
+      return next;
+    } catch {
+      const fallback = defaultUnconfiguredStatus();
+      setPublikStatus(fallback);
+      return fallback;
     } finally {
       setPublikLoading(false);
     }
@@ -279,6 +296,10 @@ export default function App() {
   const activeAtmosphere =
     custom.atmosphereOverride === "auto" ? activeWorld.atmosphere : custom.atmosphereOverride;
 
+  const effectiveBeatHz = persisted.layerTuning.entrainment.manualBeatEnabled
+    ? persisted.layerTuning.entrainment.manualBeatHz
+    : beatHz;
+
   const currentParams: EngineParams = useMemo(
     () => ({
       mix,
@@ -307,7 +328,10 @@ export default function App() {
       uiSoundPack: custom.uiSoundPack,
       uiTickVolume: custom.uiTickVolume,
       chimeVoice: custom.chimeVoice,
-      fadeSpeedSec: custom.fadeSpeedSec
+      fadeSpeedSec: custom.fadeSpeedSec,
+      layerTuning: persisted.layerTuning,
+      sfx: persisted.sfx,
+      masterRack: persisted.masterRack
     }),
     [
       mix,
@@ -325,6 +349,9 @@ export default function App() {
       persisted.prefs.spatialDrift,
       persisted.prefs.masterVolume,
       persisted.prefs.uiSounds,
+      persisted.layerTuning,
+      persisted.sfx,
+      persisted.masterRack,
       custom.uiSoundPack,
       custom.uiTickVolume,
       custom.chimeVoice,
@@ -418,17 +445,21 @@ export default function App() {
 
   const togglePlay = useCallback(async () => {
     if (isPlaying) {
+      const playedMs = sessionStartRef.current ? Date.now() - sessionStartRef.current : 0;
       audioEngine.pause(custom.fadeSpeedSec);
       audioEngine.setWakeLock(false);
       flushSessionStats();
       setIsPlaying(false);
+      if (playedMs < 1500 && timerConfig.mode === "infinite") {
+        setElapsedSec(0);
+      }
     } else {
       sessionStartRef.current = Date.now();
       setIsPlaying(true);
       await audioEngine.play(currentParams);
       if (custom.keepAwake) void audioEngine.setWakeLock(true);
     }
-  }, [isPlaying, currentParams, flushSessionStats, custom.fadeSpeedSec, custom.keepAwake]);
+  }, [isPlaying, currentParams, flushSessionStats, custom.fadeSpeedSec, custom.keepAwake, timerConfig.mode]);
 
   const stepWorld = useCallback(
     (dir: -1 | 1) => {
@@ -628,13 +659,130 @@ export default function App() {
       const ph = activeJourney.phases[activeJourney.activePhaseIndex];
       return `${ph.label} ${formatClock(Math.max(0, ph.durationMin * 60 - activeJourney.phaseElapsedSec))}`;
     }
-    if (timerConfig.mode === "infinite") return formatClock(elapsedSec);
+    if (timerConfig.mode === "infinite") {
+      return !isPlaying && elapsedSec === 0 ? "Timer" : formatClock(elapsedSec);
+    }
     if (timerConfig.mode === "countdown") {
       return formatClock(Math.max(0, timerConfig.countdownMins * 60 - elapsedSec));
     }
     const target = (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
     return `${pomoPhase === "focus" ? "Focus" : "Break"} ${formatClock(Math.max(0, target - elapsedSec))}`;
-  }, [activeJourney, timerConfig, elapsedSec, pomoPhase]);
+  }, [activeJourney, timerConfig, elapsedSec, pomoPhase, isPlaying]);
+
+  const captureMixSnapshot = useCallback((): MixSnapshot => ({
+    mix: { ...mix },
+    lpfHz,
+    binauralBlend,
+    isochronicBlend,
+    musicDensity: persisted.calibration.musicDensity,
+    layerTuning: structuredClone(persisted.layerTuning),
+    sfx: structuredClone(persisted.sfx),
+    masterRack: structuredClone(persisted.masterRack)
+  }), [mix, lpfHz, binauralBlend, isochronicBlend, persisted.calibration.musicDensity, persisted.layerTuning, persisted.sfx, persisted.masterRack]);
+
+  const restoreMixSnapshot = useCallback((snap: MixSnapshot) => {
+    setMix({ ...snap.mix });
+    setLpfHz(snap.lpfHz);
+    setBinauralBlend(snap.binauralBlend);
+    setIsochronicBlend(snap.isochronicBlend);
+    setPersisted((prev) => ({
+      ...prev,
+      calibration: { ...prev.calibration, musicDensity: snap.musicDensity },
+      layerTuning: structuredClone(snap.layerTuning),
+      sfx: structuredClone(snap.sfx),
+      masterRack: structuredClone(snap.masterRack)
+    }));
+  }, []);
+
+  const pushUndoSnapshot = useCallback(() => {
+    const snap = captureMixSnapshot();
+    setHistoryPast((prev) => [...prev.slice(-24), snap]);
+    setHistoryFuture([]);
+  }, [captureMixSnapshot]);
+
+  const handleUndo = useCallback(() => {
+    setHistoryPast((prev) => {
+      if (prev.length === 0) return prev;
+      const target = prev[prev.length - 1];
+      setHistoryFuture((f) => [captureMixSnapshot(), ...f.slice(0, 24)]);
+      restoreMixSnapshot(target);
+      showToast("Undid mix change");
+      return prev.slice(0, -1);
+    });
+  }, [captureMixSnapshot, restoreMixSnapshot, showToast]);
+
+  const handleRedo = useCallback(() => {
+    setHistoryFuture((prev) => {
+      if (prev.length === 0) return prev;
+      const target = prev[0];
+      setHistoryPast((p) => [...p.slice(-24), captureMixSnapshot()]);
+      restoreMixSnapshot(target);
+      showToast("Redid mix change");
+      return prev.slice(1);
+    });
+  }, [captureMixSnapshot, restoreMixSnapshot, showToast]);
+
+  const handleToggleAB = useCallback(() => {
+    if (!slotB) {
+      setSlotA(captureMixSnapshot());
+      setSlotB(captureMixSnapshot());
+      setActiveSlot("B");
+      showToast("Stored Snapshot A — tweak freely to compare");
+      return;
+    }
+    if (activeSlot === "A") {
+      setSlotA(captureMixSnapshot());
+      restoreMixSnapshot(slotB);
+      setActiveSlot("B");
+      showToast("Switched to Snapshot B");
+    } else {
+      setSlotB(captureMixSnapshot());
+      if (slotA) restoreMixSnapshot(slotA);
+      setActiveSlot("A");
+      showToast("Switched to Snapshot A");
+    }
+  }, [slotA, slotB, activeSlot, captureMixSnapshot, restoreMixSnapshot, showToast]);
+
+  // Ctrl+Z / Ctrl+Shift+Z Undo/Redo (ignored inside text inputs)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        if (e.shiftKey) {
+          e.preventDefault();
+          handleRedo();
+        } else {
+          e.preventDefault();
+          handleUndo();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  const handleApplyMacro = useCallback((macro: MixerMacro) => {
+    pushUndoSnapshot();
+    setMix((prev) => {
+      const next: MixLevels = { ...prev };
+      (Object.keys(macro.mix) as LayerKey[]).forEach((k) => {
+        if (!muteSolo.locked[k]) {
+          next[k] = macro.mix[k];
+        }
+      });
+      return next;
+    });
+    setLpfHz(macro.lpfHz);
+    setBinauralBlend(macro.binauralBlend);
+    setIsochronicBlend(macro.isochronicBlend);
+    setPersisted((prev) => ({
+      ...prev,
+      calibration: { ...prev.calibration, musicDensity: macro.musicDensity }
+    }));
+    setActivePresetName(macro.label);
+    audioEngine.playModeClick();
+  }, [pushUndoSnapshot, muteSolo.locked]);
 
   const quickWorlds = useMemo(() => {
     const matching = SENSORY_WORLDS.filter((w) => w.pillar === pillarId);
@@ -647,7 +795,7 @@ export default function App() {
 
   const handleSavePreset = (name: string) => {
     if (!isMember && persisted.customPresets.length >= 3) {
-      showToast("Guest limit: 3 saved mixes. Sign in for unlimited saves!");
+      showToast("Guest limit: 3 saved mixes. Sign in free for unlimited saves!");
       setOverlay("publik");
       return;
     }
@@ -660,7 +808,10 @@ export default function App() {
       binauralBlend,
       isochronicBlend,
       beatHz,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      layerTuning: structuredClone(persisted.layerTuning),
+      sfx: structuredClone(persisted.sfx),
+      masterRack: structuredClone(persisted.masterRack)
     };
     setPersisted((prev) => ({
       ...prev,
@@ -671,18 +822,28 @@ export default function App() {
   };
 
   const handleLoadPreset = (preset: CustomMixPreset) => {
+    pushUndoSnapshot();
     setPillarId(preset.pillar);
     setMix({ ...preset.mix });
     setLpfHz(preset.lpfHz);
     setBinauralBlend(preset.binauralBlend);
     setIsochronicBlend(preset.isochronicBlend);
     setBeatHz(preset.beatHz);
+    if (preset.layerTuning || preset.sfx || preset.masterRack) {
+      setPersisted((prev) => ({
+        ...prev,
+        layerTuning: preset.layerTuning ? structuredClone(preset.layerTuning) : prev.layerTuning,
+        sfx: preset.sfx ? structuredClone(preset.sfx) : prev.sfx,
+        masterRack: preset.masterRack ? structuredClone(preset.masterRack) : prev.masterRack
+      }));
+    }
     setActivePresetName(preset.name);
     audioEngine.playModeClick();
     showToast(`Loaded "${preset.name}"`);
   };
 
-  const handleRandomizeMix = () => {
+  const handleRandomizeMix = (respectLocks = true) => {
+    pushUndoSnapshot();
     setMix((prev) => {
       const next: MixLevels = { ...prev };
       const cand: MixLevels = {
@@ -698,7 +859,7 @@ export default function App() {
         subBass: 0.04 + Math.random() * 0.12
       };
       (Object.keys(cand) as LayerKey[]).forEach((k) => {
-        if (!muteSolo.locked[k]) next[k] = cand[k];
+        if (!respectLocks || !muteSolo.locked[k]) next[k] = cand[k];
       });
       return next;
     });
@@ -824,7 +985,7 @@ export default function App() {
         <CentralOrb
           isPlaying={isPlaying}
           palette={resolvedVisuals.orbPalette}
-          beatHz={beatHz}
+          beatHz={effectiveBeatHz}
           orbStyle={custom.orbStyle}
           orbSize={custom.orbSize}
           glowIntensity={custom.glowIntensity}
@@ -901,8 +1062,8 @@ export default function App() {
         isPlaying={isPlaying}
         worldName={activePresetName ?? activeWorld.name}
         modeSubtitle={`${activePillar.label} · ${activeSubMode.name}`}
-        beatHz={beatHz}
-        bandName={getBandName(beatHz)}
+        beatHz={effectiveBeatHz}
+        bandName={getBandName(effectiveBeatHz)}
         isFavorite={persisted.favorites.includes(activeWorld.id)}
         neuralLevel={neuralLevel}
         spatialDrift={persisted.prefs.spatialDrift}
@@ -960,12 +1121,22 @@ export default function App() {
       <MixerDrawer
         open={overlay === "mixer"}
         isPlaying={isPlaying}
+        pillarId={pillarId}
+        beatHz={effectiveBeatHz}
         mix={mix}
         muteSolo={muteSolo}
         lpfHz={lpfHz}
         binauralBlend={binauralBlend}
         isochronicBlend={isochronicBlend}
         musicDensity={persisted.calibration.musicDensity}
+        layerTuning={persisted.layerTuning}
+        sfx={persisted.sfx}
+        masterRack={persisted.masterRack}
+        customPresets={persisted.customPresets}
+        canUndo={historyPast.length > 0}
+        canRedo={historyFuture.length > 0}
+        activeSlot={activeSlot}
+        hasSlotB={Boolean(slotB)}
         onClose={() => setOverlay(null)}
         onChangeLayer={(key, value) => {
           setMix((prev) => ({ ...prev, [key]: value }));
@@ -983,25 +1154,30 @@ export default function App() {
           setMuteSolo((prev) => ({ ...prev, locked: { ...prev.locked, [key]: !prev.locked[key] } }));
           audioEngine.playModeClick();
         }}
-        onApplyMacro={(patch) => {
-          setMix((prev) => {
-            const next = { ...prev };
-            (Object.keys(patch) as LayerKey[]).forEach((k) => {
-              if (!muteSolo.locked[k] && typeof patch[k] === "number") {
-                next[k] = patch[k] as number;
-              }
-            });
-            return next;
-          });
-          audioEngine.playModeClick();
-        }}
+        onApplyMacro={handleApplyMacro}
         onChangeLpf={setLpfHz}
         onChangeBinaural={setBinauralBlend}
         onChangeIsochronic={setIsochronicBlend}
         onChangeDensity={(d) =>
           setPersisted((prev) => ({ ...prev, calibration: { ...prev.calibration, musicDensity: d } }))
         }
+        onChangeTuning={(next: LayerTuningState) =>
+          setPersisted((prev) => ({ ...prev, layerTuning: next }))
+        }
+        onChangeSfx={(key: SfxKey, patch: Partial<SfxState[SfxKey]>) =>
+          setPersisted((prev) => ({
+            ...prev,
+            sfx: { ...prev.sfx, [key]: { ...prev.sfx[key], ...patch } }
+          }))
+        }
+        onChangeMasterRack={(patch: Partial<MasterRackState>) =>
+          setPersisted((prev) => ({
+            ...prev,
+            masterRack: { ...prev.masterRack, ...patch }
+          }))
+        }
         onReset={() => {
+          pushUndoSnapshot();
           setMix({ ...activeWorld.mix });
           setMuteSolo({ muted: { ...EMPTY_FLAGS }, soloed: null, locked: { ...EMPTY_FLAGS } });
           setLpfHz(activeWorld.lpfHz);
@@ -1011,7 +1187,18 @@ export default function App() {
           showToast("Reset to world default");
         }}
         onRandomize={handleRandomizeMix}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onToggleAB={handleToggleAB}
         onSavePreset={handleSavePreset}
+        onLoadPreset={handleLoadPreset}
+        onImportPreset={(preset) =>
+          setPersisted((prev) => ({
+            ...prev,
+            customPresets: [preset, ...prev.customPresets].slice(0, 60)
+          }))
+        }
+        onNotify={showToast}
       />
 
       <WorldsDrawer
@@ -1069,6 +1256,7 @@ export default function App() {
 
       <AiStudioDrawer
         open={overlay === "ai"}
+        initialShowByok={aiOpenByok}
         publikStatus={publikStatus}
         byok={persisted.byok}
         currentMix={mix}
@@ -1079,8 +1267,12 @@ export default function App() {
         backdropDim={custom.backdropDim}
         backdropBlur={custom.backdropBlur}
         useCustomBackdrop={custom.useCustomBackdrop}
-        onClose={() => setOverlay(null)}
+        onClose={() => {
+          setAiOpenByok(false);
+          setOverlay(null);
+        }}
         onOpenPublik={handleOpenPublik}
+        onSaveByok={(next) => setPersisted((prev) => ({ ...prev, byok: next }))}
         onApplyMoodMix={handleApplyMoodMix}
         onApplyRemix={(nextMix, nextLpf, nextBeat) => {
           setUndoMixSnapshot({ mix: { ...mix }, lpfHz, beatHz });
@@ -1150,7 +1342,10 @@ export default function App() {
         paywall={publikPaywall}
         byok={persisted.byok}
         onRefresh={refreshPublik}
-        onSaveByok={(next) => setPersisted((prev) => ({ ...prev, byok: next }))}
+        onOpenAiByok={() => {
+          setAiOpenByok(true);
+          setOverlay("ai");
+        }}
         onClearPaywall={() => setPublikPaywall(null)}
         onClose={() => setOverlay(null)}
       />
@@ -1183,7 +1378,9 @@ export default function App() {
       <SignalLabModal
         open={overlay === "signal"}
         isPlaying={isPlaying}
-        beatHz={beatHz}
+        beatHz={effectiveBeatHz}
+        neuralLevel={neuralLevel}
+        entrainmentMix={mix.entrainment}
         accentColor={resolvedVisuals.accentHex}
         accentSecondary={resolvedVisuals.accent2Hex}
         onClose={() => setOverlay(null)}

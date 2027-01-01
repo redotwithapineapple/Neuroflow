@@ -1,4 +1,9 @@
-import type { NeuralEffectLevel } from "./types";
+import type {
+  EntrainmentMode,
+  EntrainmentShape,
+  LayerTuningState,
+  NeuralEffectLevel
+} from "./types";
 
 // Musical sinusoidal AM modulation depths (never harsh choppy gating)
 const NEURAL_AM_DEPTH: Record<NeuralEffectLevel, number> = {
@@ -10,8 +15,21 @@ const NEURAL_AM_DEPTH: Record<NeuralEffectLevel, number> = {
 export interface EntrainmentMetrics {
   targetHz: number;
   amDepthPct: number;
+  configuredDepthPct: number;
   phase: number;
   amEnvelope: number;
+}
+
+function shapeToOscType(shape: EntrainmentShape): OscillatorType {
+  if (shape === "rounded-tri") return "triangle";
+  return "sine";
+}
+
+function makeBreathWave(ctx: AudioContext): PeriodicWave {
+  // Smooth asymmetric rounded breath harmonic curve (gentle rise, soft linger)
+  const real = new Float32Array([0, 0.08, -0.05, 0.01, 0]);
+  const imag = new Float32Array([0, 1.0, 0.18, 0.04, 0]);
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
 }
 
 export class EntrainmentEngine {
@@ -20,6 +38,8 @@ export class EntrainmentEngine {
   private amBus: GainNode;
   private amLfo: OscillatorNode;
   private amLfoGain: GainNode;
+  private amShaperLP: BiquadFilterNode;
+  private breathWave: PeriodicWave | null = null;
 
   // Optional gentle stereo binaural pair
   private leftOsc: OscillatorNode;
@@ -27,8 +47,10 @@ export class EntrainmentEngine {
   private binauralGain: GainNode;
   private binauralFilter: BiquadFilterNode;
 
-  // Softened rhythmic pulse blend
+  // Softened rhythmic pulse carrier (isochronic-inspired, rounded sine)
   private isoCarrier: OscillatorNode;
+  private isoHarmonic: OscillatorNode;
+  private isoHarmGain: GainNode;
   private isoModLfo: OscillatorNode;
   private isoModDepth: GainNode;
   private isoGate: GainNode;
@@ -36,11 +58,20 @@ export class EntrainmentEngine {
 
   private currentBeatHz = 16;
   private currentDepth = 0.09;
+  private configuredDepth = 0.09;
+  private currentShape: EntrainmentShape = "sine";
+  private currentMode: EntrainmentMode = "am-binaural";
   private startTime: number;
 
   constructor(ctx: AudioContext, destination: AudioNode) {
     this.ctx = ctx;
     this.startTime = ctx.currentTime;
+
+    try {
+      this.breathWave = makeBreathWave(ctx);
+    } catch {
+      this.breathWave = null;
+    }
 
     // 1. Musical AM bus (works on speakers & tablets without headphones)
     this.amInput = ctx.createGain();
@@ -56,7 +87,14 @@ export class EntrainmentEngine {
     this.amLfoGain = ctx.createGain();
     this.amLfoGain.gain.value = this.currentDepth * 0.5;
 
-    this.amLfo.connect(this.amLfoGain);
+    // Gentle low-pass smooths triangle/breath harmonics so AM never clicks
+    this.amShaperLP = ctx.createBiquadFilter();
+    this.amShaperLP.type = "lowpass";
+    this.amShaperLP.frequency.value = 28;
+    this.amShaperLP.Q.value = 0.5;
+
+    this.amLfo.connect(this.amShaperLP);
+    this.amShaperLP.connect(this.amLfoGain);
     this.amLfoGain.connect(this.amBus.gain);
     this.amInput.connect(this.amBus);
     this.amBus.connect(destination);
@@ -90,10 +128,16 @@ export class EntrainmentEngine {
     this.leftOsc.start();
     this.rightOsc.start();
 
-    // 3. Soft rhythmic pulse carrier (isochronic-inspired, rounded sine)
+    // 3. Soft rhythmic pulse carrier (isochronic-inspired + optional harmonic fifth)
     this.isoCarrier = ctx.createOscillator();
     this.isoCarrier.type = "sine";
     this.isoCarrier.frequency.value = 196;
+
+    this.isoHarmonic = ctx.createOscillator();
+    this.isoHarmonic.type = "sine";
+    this.isoHarmonic.frequency.value = 294;
+    this.isoHarmGain = ctx.createGain();
+    this.isoHarmGain.gain.value = 0.0001;
 
     this.isoGate = ctx.createGain();
     this.isoGate.gain.value = 0.5;
@@ -110,12 +154,28 @@ export class EntrainmentEngine {
 
     const isoFilter = ctx.createBiquadFilter();
     isoFilter.type = "lowpass";
-    isoFilter.frequency.value = 380;
+    isoFilter.frequency.value = 460;
 
     this.isoModLfo.connect(this.isoModDepth).connect(this.isoGate.gain);
-    this.isoCarrier.connect(this.isoGate).connect(isoFilter).connect(this.isoGain).connect(destination);
+    this.isoCarrier.connect(this.isoGate);
+    this.isoHarmonic.connect(this.isoHarmGain).connect(this.isoGate);
+    this.isoGate.connect(isoFilter).connect(this.isoGain).connect(destination);
     this.isoCarrier.start();
+    this.isoHarmonic.start();
     this.isoModLfo.start();
+  }
+
+  private applyShape(shape: EntrainmentShape): void {
+    if (this.currentShape === shape) return;
+    this.currentShape = shape;
+    if (shape === "breath" && this.breathWave) {
+      this.amLfo.setPeriodicWave(this.breathWave);
+      this.isoModLfo.setPeriodicWave(this.breathWave);
+    } else {
+      const t = shapeToOscType(shape);
+      this.amLfo.type = t;
+      this.isoModLfo.type = t;
+    }
   }
 
   update(
@@ -126,33 +186,62 @@ export class EntrainmentEngine {
     binauralBlend: number,
     isochronicBlend: number,
     amDepthScale = 1,
-    rampSec = 0.8
+    rampSec = 0.8,
+    tuning?: LayerTuningState["entrainment"]
   ): void {
     const now = this.ctx.currentTime;
     const tc = Math.max(0.04, rampSec / 3);
-    const safeBeat = Math.min(44, Math.max(0.5, beatHz));
-    const safeCarrier = Math.min(340, Math.max(88, carrierHz));
+
+    const mode: EntrainmentMode = tuning?.mode ?? "am-binaural";
+    const shape: EntrainmentShape = tuning?.shape ?? "sine";
+    const smoothness = tuning ? Math.min(1, Math.max(0, tuning.smoothness)) : 0.65;
+    this.currentMode = mode;
+    this.applyShape(shape);
+
+    const chosenBeat = tuning?.manualBeatEnabled ? tuning.manualBeatHz : beatHz;
+    const chosenCarrier = tuning ? tuning.carrierHz : carrierHz;
+    const safeBeat = Math.min(44, Math.max(0.5, chosenBeat));
+    const safeCarrier = Math.min(360, Math.max(88, chosenCarrier));
     const clampedMix = Math.min(1, Math.max(0, entrainmentMix));
     const scale = Math.min(1.3, Math.max(0.4, amDepthScale));
 
-    const maxDepth = NEURAL_AM_DEPTH[neuralLevel] * scale;
-    const targetDepth = Math.min(0.32, maxDepth * clampedMix);
+    // Mode routing flags
+    const amEnabled = mode !== "binaural-only";
+    const binEnabled = mode === "am-binaural" || mode === "binaural-only";
+    const isoEnabled = mode === "isochronic-soft" || mode === "harmonic-pulse";
+    const harmonicBoost = mode === "harmonic-pulse" ? 0.35 : 0.0001;
+
+    // Smoothing filter cutoff for AM LFO envelope
+    const smoothCut = Math.max(safeBeat * 1.4, 8 + (1 - smoothness) * 70);
+    this.amShaperLP.frequency.setTargetAtTime(smoothCut, now, tc);
+
+    const maxDepth = NEURAL_AM_DEPTH[neuralLevel] * scale * (mode === "harmonic-pulse" ? 1.15 : 1);
+    const configured = Math.min(0.32, maxDepth * clampedMix);
+    const targetDepth = amEnabled ? configured : 0;
+
     this.currentBeatHz = safeBeat;
     this.currentDepth = targetDepth;
+    this.configuredDepth = configured;
 
     this.amLfo.frequency.setTargetAtTime(safeBeat, now, tc);
     this.amLfoGain.gain.setTargetAtTime(targetDepth * 0.5, now, tc);
     this.amBus.gain.setTargetAtTime(1.0 - targetDepth * 0.5, now, tc);
 
+    // Stereo binaural pair
     this.leftOsc.frequency.setTargetAtTime(Math.max(55, safeCarrier - safeBeat * 0.5), now, tc);
     this.rightOsc.frequency.setTargetAtTime(safeCarrier + safeBeat * 0.5, now, tc);
-    const binauralAmp = Math.max(0, binauralBlend) * clampedMix * 0.048;
+    const modeBinBoost = mode === "binaural-only" ? Math.max(0.45, binauralBlend) : binauralBlend;
+    const binauralAmp = binEnabled ? Math.max(0, modeBinBoost) * clampedMix * 0.052 : 0.0001;
     this.binauralGain.gain.setTargetAtTime(binauralAmp, now, tc);
 
+    // Soft rhythmic pulse carrier (isochronic / harmonic)
     this.isoCarrier.frequency.setTargetAtTime(safeCarrier, now, tc);
+    this.isoHarmonic.frequency.setTargetAtTime(safeCarrier * 1.5, now, tc);
+    this.isoHarmGain.gain.setTargetAtTime(harmonicBoost, now, tc);
     this.isoModLfo.frequency.setTargetAtTime(safeBeat, now, tc);
-    const isoScale = neuralLevel === "high" ? 1.15 : neuralLevel === "medium" ? 0.78 : 0.4;
-    const isoAmp = Math.max(0, isochronicBlend) * clampedMix * 0.036 * isoScale;
+    const isoScale = neuralLevel === "high" ? 1.18 : neuralLevel === "medium" ? 0.82 : 0.44;
+    const effectiveIsoBlend = isoEnabled ? Math.max(0.4, isochronicBlend) : isochronicBlend * 0.6;
+    const isoAmp = Math.max(0, effectiveIsoBlend) * clampedMix * 0.04 * isoScale;
     this.isoGain.gain.setTargetAtTime(isoAmp, now, tc);
   }
 
@@ -163,13 +252,16 @@ export class EntrainmentEngine {
     return {
       targetHz: this.currentBeatHz,
       amDepthPct: Math.round(this.currentDepth * 100),
+      configuredDepthPct: Math.round(
+        (this.currentMode === "binaural-only" ? this.configuredDepth : this.currentDepth) * 100
+      ),
       phase,
       amEnvelope
     };
   }
 
   dispose(): void {
-    for (const o of [this.amLfo, this.leftOsc, this.rightOsc, this.isoCarrier, this.isoModLfo]) {
+    for (const o of [this.amLfo, this.leftOsc, this.rightOsc, this.isoCarrier, this.isoHarmonic, this.isoModLfo]) {
       try {
         o.stop();
         o.disconnect();

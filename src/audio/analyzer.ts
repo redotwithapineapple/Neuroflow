@@ -48,6 +48,7 @@ export class AudioAnalyzer {
       envelopeWriteIndex: 0,
       dominantHz: 0,
       modulationDepthPct: 0,
+      configuredDepthPct: 0,
       peakDb: -60,
       rmsDb: -60,
       bass: 0,
@@ -72,6 +73,7 @@ export class AudioAnalyzer {
   sample(
     fallbackBeatHz: number,
     fallbackDepthPct: number,
+    configuredDepthPct: number,
     amEnvelope: number,
     isPlaying: boolean,
     effectiveMix?: MixLevels
@@ -168,6 +170,7 @@ export class AudioAnalyzer {
     this.snapshot.envelopeWriteIndex = this.writeIndex;
     this.snapshot.dominantHz = fallbackBeatHz;
     this.snapshot.modulationDepthPct = isPlaying ? Math.max(fallbackDepthPct, Math.min(48, measuredDepth)) : 0;
+    this.snapshot.configuredDepthPct = configuredDepthPct;
     this.snapshot.peakDb = isPlaying ? peakDb : -60;
     this.snapshot.rmsDb = isPlaying ? rmsDb : -60;
     this.snapshot.bass = isPlaying ? Math.min(1, this.smoothBass * 1.35) : 0;

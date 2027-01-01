@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { audioEngine } from "../audio/engine";
 import { getBandName } from "../data/modes";
+import type { NeuralEffectLevel } from "../audio/types";
 
 type LabTab = "waveform" | "spectrum" | "envelope" | "stereo";
 
@@ -9,15 +10,25 @@ interface SignalLabModalProps {
   open: boolean;
   isPlaying: boolean;
   beatHz: number;
+  neuralLevel: NeuralEffectLevel;
+  entrainmentMix: number;
   accentColor: string;
   accentSecondary: string;
   onClose: () => void;
 }
 
+const TARGET_DEPTH_PCT: Record<NeuralEffectLevel, number> = {
+  low: 6,
+  medium: 14,
+  high: 26
+};
+
 export function SignalLabModal({
   open,
   isPlaying,
   beatHz,
+  neuralLevel,
+  entrainmentMix,
   accentColor,
   accentSecondary,
   onClose
@@ -31,12 +42,16 @@ export function SignalLabModal({
   const tabRef = useRef<LabTab>(tab);
   const playingRef = useRef(isPlaying);
   const beatRef = useRef(beatHz);
+  const targetDepthRef = useRef(Math.round(TARGET_DEPTH_PCT[neuralLevel] * entrainmentMix));
   const accentRef = useRef(accentColor);
   const accent2Ref = useRef(accentSecondary);
+
+  const fallbackTargetDepth = Math.round(TARGET_DEPTH_PCT[neuralLevel] * entrainmentMix);
 
   tabRef.current = tab;
   playingRef.current = isPlaying;
   beatRef.current = beatHz;
+  targetDepthRef.current = fallbackTargetDepth;
   accentRef.current = accentColor;
   accent2Ref.current = accentSecondary;
 
@@ -68,6 +83,7 @@ export function SignalLabModal({
     const draw = (now: number) => {
       const snap = audioEngine.getAnalyzerSnapshot();
       const mode = tabRef.current;
+      const live = playingRef.current;
       const c1 = accentRef.current;
       const c2 = accent2Ref.current;
 
@@ -90,15 +106,23 @@ export function SignalLabModal({
         ctx.stroke();
       }
 
+      if (!live) {
+        ctx.setLineDash([5, 5]);
+        ctx.globalAlpha = 0.52;
+      } else {
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
+
       if (mode === "waveform") {
         const grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, c2 + "55");
+        grad.addColorStop(0, c2 + (live ? "55" : "24"));
         grad.addColorStop(0.5, c1 + "18");
-        grad.addColorStop(1, c2 + "44");
+        grad.addColorStop(1, c2 + (live ? "44" : "1c"));
 
         ctx.beginPath();
         const step = snap ? w / snap.timeData.length : 4;
-        if (snap && playingRef.current) {
+        if (snap && live) {
           for (let i = 0; i < snap.timeData.length; i++) {
             const v = (snap.timeData[i] - 128) / 128;
             const y = h * 0.5 + v * (h * 0.42);
@@ -106,15 +130,17 @@ export function SignalLabModal({
             else ctx.lineTo(i * step, y);
           }
         } else {
-          const t = now * 0.002;
+          // Subtle calm target preview curve (dashed & dimmed)
+          const t = now * 0.0012;
+          const amp = 8 + (targetDepthRef.current / 32) * 18;
           for (let x = 0; x <= w; x += 4) {
-            const y = h * 0.5 + Math.sin(x * 0.025 + t) * 10 + Math.cos(x * 0.011 - t * 0.6) * 5;
+            const y = h * 0.5 + Math.sin((x / w) * Math.PI * 6 + t) * amp;
             if (x === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
         }
         ctx.strokeStyle = c2;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = live ? 2.2 : 1.6;
         ctx.stroke();
         ctx.lineTo(w, h * 0.5);
         ctx.lineTo(0, h * 0.5);
@@ -122,31 +148,33 @@ export function SignalLabModal({
         ctx.fillStyle = grad;
         ctx.fill();
       } else if (mode === "spectrum") {
+        ctx.setLineDash([]);
         const bars = 52;
         const barW = (w - 24) / bars;
         for (let i = 0; i < bars; i++) {
-          let mag = 0.06;
-          if (snap && playingRef.current) {
+          let mag = 0.04;
+          if (snap && live) {
             const binIdx = Math.floor(Math.pow(i / bars, 1.75) * (snap.freqData.length * 0.45));
             mag = Math.max(0.04, snap.freqData[binIdx] / 255);
           } else {
-            mag = 0.08 + 0.05 * Math.sin(now * 0.002 + i * 0.35);
+            mag = 0.05 + 0.03 * Math.sin(i * 0.45);
           }
-          peakHold[i] = Math.max(mag, peakHold[i] - 0.008);
+          peakHold[i] = live ? Math.max(mag, peakHold[i] - 0.008) : mag;
           const bh = mag * (h - 26);
           const grad = ctx.createLinearGradient(0, h - 10 - bh, 0, h - 10);
           grad.addColorStop(0, c2);
           grad.addColorStop(1, c1 + "55");
           ctx.fillStyle = grad;
           ctx.fillRect(12 + i * barW + 1, h - 10 - bh, Math.max(2, barW - 3), bh);
-          // Peak hold cap
-          const py = h - 10 - peakHold[i] * (h - 26);
-          ctx.fillStyle = "rgba(255,255,255,0.72)";
-          ctx.fillRect(12 + i * barW + 1, py - 2, Math.max(2, barW - 3), 2);
+          if (live) {
+            const py = h - 10 - peakHold[i] * (h - 26);
+            ctx.fillStyle = "rgba(255,255,255,0.72)";
+            ctx.fillRect(12 + i * barW + 1, py - 2, Math.max(2, barW - 3), 2);
+          }
         }
       } else if (mode === "envelope") {
         ctx.beginPath();
-        if (snap && playingRef.current) {
+        if (snap && live) {
           const env = snap.envelope;
           const len = env.length;
           for (let i = 0; i < len; i++) {
@@ -158,27 +186,27 @@ export function SignalLabModal({
             else ctx.lineTo(x, y);
           }
         } else {
-          const t = now * 0.003;
+          const t = now * 0.0014;
+          const d = Math.max(0.12, targetDepthRef.current / 32);
           for (let x = 0; x <= w; x += 4) {
-            const wave = 0.5 + 0.28 * Math.sin((x / w) * Math.PI * 8 + t);
+            const wave = 0.5 + d * 0.34 * Math.sin((x / w) * Math.PI * 8 + t);
             const y = h - 20 - wave * (h - 44);
             if (x === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
         }
         ctx.strokeStyle = c2;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = live ? 2.2 : 1.6;
         ctx.stroke();
         ctx.lineTo(w, h);
         ctx.lineTo(0, h);
         ctx.closePath();
         const grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, c2 + "44");
+        grad.addColorStop(0, c2 + (live ? "44" : "1a"));
         grad.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = grad;
         ctx.fill();
       } else {
-        // Stereo Field (Lissajous scope)
         const cx = w * 0.5;
         const cy = h * 0.5;
         const rad = Math.min(w, h) * 0.38;
@@ -190,7 +218,7 @@ export function SignalLabModal({
         ctx.strokeStyle = c2;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        if (snap && playingRef.current) {
+        if (snap && live) {
           for (let i = 0; i < snap.timeData.length - 16; i += 4) {
             const l = (snap.timeData[i] - 128) / 128;
             const r = (snap.timeData[i + 16] - 128) / 128;
@@ -200,23 +228,21 @@ export function SignalLabModal({
             else ctx.lineTo(x, y);
           }
         } else {
-          const t = now * 0.0014;
-          for (let a = 0; a <= Math.PI * 2; a += 0.08) {
-            const x = cx + Math.sin(a * 2 + t) * rad * 0.55;
-            const y = cy + Math.cos(a * 3 - t * 0.7) * rad * 0.42;
-            if (a === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
+          ctx.arc(cx, cy, rad * 0.48, 0, Math.PI * 2);
         }
         ctx.stroke();
       }
 
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
       if (now - lastMetricPaint > 120) {
         lastMetricPaint = now;
+        const cfgDepth = snap?.configuredDepthPct ?? targetDepthRef.current;
         if (hzRef.current) hzRef.current.textContent = `${(snap?.dominantHz ?? beatRef.current).toFixed(1)} Hz`;
-        if (depthRef.current) depthRef.current.textContent = `${Math.round(snap?.modulationDepthPct ?? 0)}%`;
-        if (rmsRef.current) rmsRef.current.textContent = playingRef.current && snap ? `${snap.rmsDb.toFixed(1)} dB` : "— dB";
-        if (peakRef.current) peakRef.current.textContent = playingRef.current && snap ? `${snap.peakDb.toFixed(1)} dB` : "— dB";
+        if (depthRef.current) depthRef.current.textContent = `${Math.round(live ? snap?.modulationDepthPct ?? cfgDepth : cfgDepth)}%`;
+        if (rmsRef.current) rmsRef.current.textContent = live && snap ? `${snap.rmsDb.toFixed(1)} dB` : "Paused";
+        if (peakRef.current) peakRef.current.textContent = live && snap ? `${snap.peakDb.toFixed(1)} dB` : "Paused";
       }
 
       rafId = window.requestAnimationFrame(draw);
@@ -242,8 +268,17 @@ export function SignalLabModal({
       >
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Signal Lab</h2>
-            <p className="panel-subtitle">Live phosphor scope · {getBandName(beatHz)} range</p>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <h2 className="panel-title">Signal Lab</h2>
+              <span className={`perk-badge${isPlaying ? " perk-live" : ""}`}>
+                {isPlaying ? "Live Output" : "Preview (Paused)"}
+              </span>
+            </div>
+            <p className="panel-subtitle">
+              {isPlaying
+                ? `Live phosphor scope · ${getBandName(beatHz)} range`
+                : `Configured target curve · press Play for live meters`}
+            </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close Signal Lab">
             <X size={17} />
@@ -276,20 +311,20 @@ export function SignalLabModal({
 
           <div className="metric-grid">
             <div className="metric-card">
-              <div className="metric-label">Target Pace</div>
+              <div className="metric-label">{isPlaying ? "Active Pace" : "Target Beat Hz"}</div>
               <div ref={hzRef} className="metric-value tabular-nums">{beatHz.toFixed(1)} Hz</div>
             </div>
             <div className="metric-card">
-              <div className="metric-label">Pulse Depth</div>
-              <div ref={depthRef} className="metric-value tabular-nums">{isPlaying ? "—" : "0%"}</div>
+              <div className="metric-label">{isPlaying ? "Pulse Depth" : "Target Depth"}</div>
+              <div ref={depthRef} className="metric-value tabular-nums">{fallbackTargetDepth}%</div>
             </div>
             <div className="metric-card">
               <div className="metric-label">RMS Level</div>
-              <div ref={rmsRef} className="metric-value tabular-nums">— dB</div>
+              <div ref={rmsRef} className="metric-value tabular-nums">{isPlaying ? "—" : "Paused"}</div>
             </div>
             <div className="metric-card">
               <div className="metric-label">Peak Level</div>
-              <div ref={peakRef} className="metric-value tabular-nums">— dB</div>
+              <div ref={peakRef} className="metric-value tabular-nums">{isPlaying ? "—" : "Paused"}</div>
             </div>
           </div>
         </div>

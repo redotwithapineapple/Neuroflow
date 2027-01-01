@@ -1,3 +1,5 @@
+import type { ByokConfig, ByokProviderPreset } from "../audio/types";
+
 export const APP_SLUG = "neuroflow";
 export const APP_VERSION = "2.0.0";
 export const USES_AI = true;
@@ -63,6 +65,52 @@ export function getBugReportUrl(details = ""): string {
 export function reportBug(details = ""): void {
   const target = getBugReportUrl(details);
   window.open(target, "_blank", "noopener,noreferrer");
+}
+
+// ==================== FREE BYOK PROVIDER PRESETS ====================
+export interface ByokPresetDef {
+  id: ByokProviderPreset;
+  label: string;
+  baseURL: string;
+  defaultModel: string;
+  hint: string;
+}
+
+export const BYOK_PRESETS: ByokPresetDef[] = [
+  {
+    id: "gemini",
+    label: "Google AI Studio",
+    baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
+    defaultModel: "gemini-2.5-flash",
+    hint: "Free tier key at aistudio.google.com/apikey"
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    baseURL: "https://api.groq.com/openai/v1",
+    defaultModel: "llama-3.3-70b-versatile",
+    hint: "Fast free tier key at console.groq.com"
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    baseURL: "https://openrouter.ai/api/v1",
+    defaultModel: "meta-llama/llama-3.3-70b-instruct:free",
+    hint: "Supports :free models at openrouter.ai/keys"
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    baseURL: "https://api.openai.com/v1",
+    defaultModel: "gpt-4o-mini",
+    hint: "Any OpenAI-compatible chat endpoint"
+  }
+];
+
+export function normalizeChatEndpoint(baseURL: string): string {
+  const cleaned = baseURL.trim().replace(/\/+$/, "");
+  if (cleaned.endsWith("/chat/completions")) return cleaned;
+  return `${cleaned}/chat/completions`;
 }
 
 // ==================== CLIENT SESSION & AI HELPERS ====================
@@ -155,25 +203,20 @@ export function loadPublikEmbedScript(): Promise<boolean> {
   return embedScriptPromise;
 }
 
-export async function openPublikEmbed(
-  embedUrl: string | null,
-  fallbackUrl: string | null
-): Promise<"done" | "external" | "unavailable"> {
-  if (embedUrl) {
-    const loaded = await loadPublikEmbedScript();
-    if (loaded && window.Publik) {
-      await window.Publik.signIn({ embedUrl }).catch(() => null);
-      return "done";
-    }
+/**
+ * In-app embed flow ONLY. Never navigates the page to /wallet!
+ */
+export async function runInAppPublikEmbed(embedUrl: string): Promise<"done" | "embed_failed"> {
+  if (!embedUrl.startsWith(`${ORIGIN}/embed/`)) return "embed_failed";
+  const loaded = await loadPublikEmbedScript();
+  if (loaded && window.Publik) {
+    await window.Publik.signIn({ embedUrl }).catch(() => null);
+    return "done";
   }
-  if (fallbackUrl) {
-    window.open(fallbackUrl, "_blank", "noopener,noreferrer");
-    return "external";
-  }
-  return "unavailable";
+  return "embed_failed";
 }
 
-function defaultUnconfiguredStatus(): PublikClientStatus {
+export function defaultUnconfiguredStatus(): PublikClientStatus {
   return {
     configured: false,
     state: "unconfigured",
@@ -187,7 +230,8 @@ function defaultUnconfiguredStatus(): PublikClientStatus {
     claimUrl: null,
     planEmbedUrl: null,
     topUpUrl: null,
-    message: "Sign-in & AI Studio are almost ready — add your Publik server keys on Vercel to activate."
+    message:
+      "Live Publik sign-in isn't enabled on this server yet. Add PUBLIK_APP_TOKEN and PUBLIK_INSTALL_SECRET on Vercel to turn it on — or use a free BYO key in AI Studio right now."
   };
 }
 
@@ -230,24 +274,64 @@ export async function fetchPublikPlan(): Promise<{
   }
 }
 
+export async function testByokConnection(byok: ByokConfig): Promise<{ ok: boolean; message: string }> {
+  if (!byok.apiKey.trim()) return { ok: false, message: "Enter an API key first." };
+  if (!byok.baseURL.trim().startsWith("https://")) {
+    return { ok: false, message: "Base URL must start with https://" };
+  }
+  try {
+    const endpoint = normalizeChatEndpoint(byok.baseURL);
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${byok.apiKey.trim()}`
+      },
+      body: JSON.stringify({
+        model: byok.model.trim() || "gemini-2.5-flash",
+        messages: [{ role: "user", content: "Reply with the word OK only." }],
+        max_tokens: 12,
+        temperature: 0
+      })
+    });
+    const json = (await res.json().catch(() => null)) as {
+      choices?: Array<{ message?: { content?: string } }>;
+      error?: { message?: string };
+    } | null;
+    if (!res.ok) {
+      return {
+        ok: false,
+        message: json?.error?.message ?? `Provider returned HTTP ${res.status}`
+      };
+    }
+    const text = json?.choices?.[0]?.message?.content?.trim() ?? "";
+    return {
+      ok: true,
+      message: `Connected (${byok.model || "model"}): ${text || "OK"}`
+    };
+  } catch {
+    return { ok: false, message: "Could not reach provider (check URL, key, or CORS)." };
+  }
+}
+
 export async function callPublikChat(payload: {
   model: "publik-fast" | "publik-balanced";
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
   temperature?: number;
-  byok?: { baseURL: string; apiKey: string; model: string } | null;
+  byok?: Pick<ByokConfig, "baseURL" | "apiKey" | "model"> | null;
 }): Promise<PublikCallResult<string>> {
-  // Optional user-supplied own key fallback (only active if user explicitly chose BYOK after 402)
+  // Browser-direct BYO key path — key never touches any NeuroFlow server
   if (payload.byok?.apiKey) {
     try {
-      const target = `${payload.byok.baseURL.replace(/\/+$/, "")}/chat/completions`;
+      const target = normalizeChatEndpoint(payload.byok.baseURL);
       const res = await fetch(target, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${payload.byok.apiKey}`
+          authorization: `Bearer ${payload.byok.apiKey.trim()}`
         },
         body: JSON.stringify({
-          model: payload.byok.model || "gpt-4o-mini",
+          model: payload.byok.model.trim() || "gemini-2.5-flash",
           messages: payload.messages,
           temperature: payload.temperature ?? 0.65
         })
@@ -256,11 +340,16 @@ export async function callPublikChat(payload: {
         choices?: Array<{ message?: { content?: string } }>;
         error?: { message?: string };
       } | null;
-      if (!res.ok) return { ok: false, status: res.status, error: json?.error?.message ?? `Provider returned ${res.status}` };
-      const text = json?.choices?.[0]?.message?.content ?? "";
-      return { ok: true, status: 200, data: text };
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          error: json?.error?.message ?? `Provider returned ${res.status}`
+        };
+      }
+      return { ok: true, status: 200, data: json?.choices?.[0]?.message?.content ?? "" };
     } catch {
-      return { ok: false, status: 0, error: "Could not reach your custom provider endpoint." };
+      return { ok: false, status: 0, error: "Could not reach your custom AI provider." };
     }
   }
 
@@ -282,7 +371,7 @@ export async function callPublikChat(payload: {
         ok: false,
         status: res.status,
         unconfigured: true,
-        error: "AI Studio needs your Vercel Publik keys to respond."
+        error: "Publik server keys aren't set yet — switch to Use Your Own Key for free."
       };
     }
     const body = (await res.json()) as Record<string, unknown>;
@@ -326,7 +415,7 @@ export async function callPublikImage(prompt: string): Promise<PublikCallResult<
     });
     const ct = res.headers.get("content-type") || "";
     if (!ct.includes("application/json")) {
-      return { ok: false, status: res.status, unconfigured: true, error: "Backdrop art needs your Vercel Publik keys to generate." };
+      return { ok: false, status: res.status, unconfigured: true, error: "AI image generation needs Publik server keys — or use Free Procedural Backdrop below." };
     }
     const body = (await res.json()) as Record<string, unknown>;
     if (res.status === 503 && body.configured === false) {

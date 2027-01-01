@@ -1,4 +1,4 @@
-const CACHE_NAME = "neuroflow-v2";
+const CACHE_NAME = "neuroflow-v2.0.0";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -39,6 +39,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   event.respondWith(
     caches.match(request).then((cached) => {

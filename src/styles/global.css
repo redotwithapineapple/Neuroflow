@@ -2404,7 +2404,23 @@ textarea {
 
 /* Hero Title Stack */
 .stage-heading {
+  position: relative;
+  isolation: isolate;
   gap: 6px;
+}
+
+.stage-heading::before {
+  content: "";
+  position: absolute;
+  inset: -14px -44px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 68% 66% at 50% 54%,
+    rgba(6, 7, 14, 0.42) 0%,
+    rgba(6, 7, 14, 0.18) 54%,
+    transparent 82%
+  );
 }
 
 .stage-title {
@@ -2415,15 +2431,17 @@ textarea {
   text-shadow:
     0 0 18px rgba(var(--text-glow-rgb), calc(0.42 * var(--bloom-mult))),
     0 0 46px rgba(var(--orb-mid-rgb), calc(0.24 * var(--bloom-mult))),
-    0 2px 12px rgba(0, 0, 0, 0.65);
+    0 2px 14px rgba(0, 0, 0, 0.78);
 }
 
 .stage-tagline {
   font-size: clamp(13px, 1.25vw, 16px);
   font-weight: 400;
   letter-spacing: 0.01em;
-  color: rgba(255, 248, 242, 0.72);
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.72);
+  color: rgba(255, 250, 244, 0.86);
+  text-shadow:
+    0 1px 12px rgba(0, 0, 0, 0.85),
+    0 0 24px rgba(0, 0, 0, 0.55);
   max-width: 560px;
 }
 

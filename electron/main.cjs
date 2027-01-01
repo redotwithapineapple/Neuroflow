@@ -9,6 +9,7 @@ function createWindow() {
     minHeight: 640,
     backgroundColor: "#070913",
     autoHideMenuBar: true,
+    icon: path.join(__dirname, "../dist/icon-512.png"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false

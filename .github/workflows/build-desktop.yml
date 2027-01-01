@@ -1,6 +1,9 @@
 name: Build Desktop Apps v2 (Windows, macOS, Linux)
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -15,11 +18,11 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Build Web Bundle
         env:
@@ -29,19 +32,69 @@ jobs:
           npm run build
 
       - name: Package Electron App
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           npm install --no-save electron electron-builder
           npx electron-builder --config electron-builder.json --publish never
 
-      - name: Upload Desktop Installers to v2.0.0 Release
-        uses: softprops/action-gh-release@v2
+      - name: Upload Desktop Installer Artifact
+        uses: actions/upload-artifact@v7
         with:
-          tag_name: v2.0.0
-          name: NeuroFlow v2.0.0
-          body: Standalone native desktop apps for Windows, macOS, and Linux.
-          files: |
+          name: desktop-${{ matrix.os }}
+          path: |
             release-out/*.exe
             release-out/*.dmg
             release-out/*.AppImage
+          if-no-files-found: error
+
+  publish-desktop:
+    needs: build-electron
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compute Release Metadata
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = String(pkg.version || "2.0.0").trim();
+            const refType = process.env.GITHUB_REF_TYPE || "";
+            const refName = process.env.GITHUB_REF_NAME || "";
+            const tag = refType === "tag" && refName ? refName : `v${version}`;
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${version}\ntag=${tag}\n`
+            );
+          '
+
+      - name: Download Built Desktop Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Check Available Release Assets
+        id: assets
+        run: |
+          if [ -d release-assets ] && [ -n "$(find release-assets -type f -maxdepth 2)" ]; then
+            echo "has_files=true" >> "$GITHUB_OUTPUT"
+            ls -lh release-assets
+          else
+            echo "has_files=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Desktop Installers to GitHub Release
+        if: steps.assets.outputs.has_files == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: NeuroFlow ${{ steps.meta.outputs.tag }}
+          body: Standalone native desktop & mobile apps for Windows, macOS, Linux, and Android.
+          files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

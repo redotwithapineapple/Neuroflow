@@ -1,22 +1,46 @@
 name: Build Standalone Android APK v2
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Compute Release Metadata
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = String(pkg.version || "2.0.0").trim();
+            const parts = version.split(".").map((n) => parseInt(n, 10) || 0);
+            const versionCode = (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+            const refType = process.env.GITHUB_REF_TYPE || "";
+            const refName = process.env.GITHUB_REF_NAME || "";
+            const tag = refType === "tag" && refName ? refName : `v${version}`;
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${version}\nversion_code=${versionCode}\ntag=${tag}\n`
+            );
+          '
 
       - name: Build Web Bundle
         env:
@@ -26,6 +50,9 @@ jobs:
           npm run build
 
       - name: Prepare Capacitor Android Project
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
+          APP_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
           rm -rf www android
           mkdir -p www
@@ -33,6 +60,19 @@ jobs:
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "NeuroFlow" "com.neuroflow.app" --web-dir=www
           npx cap add android
+          node -e '
+            const fs = require("fs");
+            const version = process.env.APP_VERSION;
+            const code = process.env.APP_VERSION_CODE;
+            for (const file of ["android/app/build.gradle", "android/app/build.gradle.kts"]) {
+              if (!fs.existsSync(file)) continue;
+              let content = fs.readFileSync(file, "utf8");
+              content = content.replace(/versionCode\s*=?\s*\d+/, (m) => m.includes("=") ? `versionCode = ${code}` : `versionCode ${code}`);
+              content = content.replace(/versionName\s*=?\s*["'\''][^"'\'']*["'\'']/, (m) => m.includes("=") ? `versionName = "${version}"` : `versionName "${version}"`);
+              fs.writeFileSync(file, content);
+              console.log(`Patched ${file}: versionCode=${code}, versionName=${version}`);
+            }
+          '
           npx cap sync android
 
       - name: Build Debug APK
@@ -41,8 +81,24 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload Standalone APK
-        uses: actions/upload-artifact@v4
+      - name: Stage Release APK
+        run: |
+          mkdir -p release-out
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-out/NeuroFlow-${{ steps.meta.outputs.version }}-Android.apk"
+
+      - name: Upload Standalone APK Artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: NeuroFlow-Android-v2-Standalone
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: NeuroFlow-Android-${{ steps.meta.outputs.version }}
+          path: release-out/NeuroFlow-${{ steps.meta.outputs.version }}-Android.apk
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: NeuroFlow ${{ steps.meta.outputs.tag }}
+          body: Standalone native desktop & mobile apps for Windows, macOS, Linux, and Android.
+          files: release-out/NeuroFlow-${{ steps.meta.outputs.version }}-Android.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

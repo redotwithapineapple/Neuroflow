@@ -10,6 +10,7 @@ import type {
   GlassBlurLevel,
   MotionLevel,
   ParticleContrastMode,
+  WorldLightingMode,
   WorldPillStyle,
   WorldSceneMode
 } from "../audio/types";
@@ -459,6 +460,20 @@ export function CustomizeDrawer({
                   ] as { id: WorldSceneMode; label: string }[]).map((m) => (
                     <button key={m.id} type="button" className={`neural-btn${customization.worldSceneMode === m.id ? " active" : ""}`} style={{ padding: "6px 4px", fontSize: 11 }} onClick={() => update({ worldSceneMode: m.id })}>
                       {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-row">
+                <span className="mixer-label">World Lighting Balance</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)" }}>
+                  {([
+                    { id: "natural", label: "World Natural Lighting" },
+                    { id: "full-tint", label: "Full Theme Tint" }
+                  ] as { id: WorldLightingMode; label: string }[]).map((c) => (
+                    <button key={c.id} type="button" className={`neural-btn${customization.worldLighting === c.id ? " active" : ""}`} style={{ padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ worldLighting: c.id })}>
+                      {c.label}
                     </button>
                   ))}
                 </div>

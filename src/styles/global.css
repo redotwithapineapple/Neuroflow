@@ -2895,6 +2895,71 @@ textarea {
 }
 
 /* ==================== REDUCED MOTION ==================== */
+/* ==================== V4 BREATHING ROOM + ROW 2 NO-CLIP ==================== */
+.submode-strip-outer {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
+.submode-strip {
+  gap: 14px 20px;
+}
+
+.submode-utility-strip {
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+@media (min-width: 640px) {
+  .orb-container {
+    width: clamp(164px, 21vmin, 232px);
+    height: clamp(164px, 21vmin, 232px);
+  }
+
+  .main-stage {
+    gap: 10px;
+    padding: 2px 20px 8px;
+  }
+
+  .stage-heading {
+    gap: 4px;
+    margin-top: -6px;
+  }
+
+  .player-dock-wrap {
+    padding: 0 16px 12px;
+  }
+
+  .player-dock {
+    min-height: 60px;
+    padding: 7px 16px;
+  }
+}
+
+/* <= 1440px: utility triggers collapse to icons (Report a Bug keeps its label) so mode names never clip */
+@media (max-width: 1440px) and (min-width: 640px) {
+  .submode-bar-row {
+    gap: 12px;
+  }
+
+  .submode-strip {
+    gap: 12px;
+  }
+
+  .submode-item {
+    font-size: 12.5px;
+  }
+
+  .util-link-btn .util-label {
+    display: none;
+  }
+
+  .util-link-btn:not(.util-bug-btn) {
+    padding: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

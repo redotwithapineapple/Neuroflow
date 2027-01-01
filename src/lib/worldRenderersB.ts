@@ -34,7 +34,8 @@ function withParallax(s: SceneRenderContext, mult: number, fn: () => void): void
 
 export function renderCategoryB(worldId: string, s: SceneRenderContext): boolean {
   const { ctx, w, h, t, rig, bright, bass, noteAgeSec } = s;
-  const darkBase = lerpRgb(rig.bgBase, [0, 0, 0], 0.38);
+  const nat = s.natural;
+  const darkBase = lerpRgb(rig.bgBase, [0, 0, 0], 0.38 * (1 - 0.8 * nat));
   const shadow = rig.sceneAmbientShadow;
   const key = rig.sceneKeyLight;
   const weather = rig.weather;
@@ -336,14 +337,23 @@ export function renderCategoryB(worldId: string, s: SceneRenderContext): boolean
     // 32. Rainy Jazz Cafe — storefront rain window, glowing bokeh, pendant bulbs, steaming cup
     case "rainy-jazz-cafe": {
       drawSkyWash(ctx, w, h, darkBase, shadow, darkBase);
+      if (nat > 0) {
+        // Bright cool blue-slate dusk street seen through the storefront glass
+        const sg = ctx.createLinearGradient(0, 0, 0, h * 0.76);
+        sg.addColorStop(0, rgba(lerpRgb(darkBase, weather, 0.42), 0.8 * nat));
+        sg.addColorStop(0.7, rgba(lerpRgb(weather, key, 0.22), 0.6 * nat));
+        sg.addColorStop(1, rgba(lerpRgb(shadow, key, 0.3), 0.7 * nat));
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, w, h * 0.76);
+      }
       withParallax(s, 0.22, () => {
-        drawDistantBokeh(ctx, w, h, t, 24, bokeh, key, 0.42 * bright, 0.2, 0.68, 12, 34, 6021, 0, 1, 0);
+        drawDistantBokeh(ctx, w, h, t, 24 + Math.round(8 * nat), bokeh, key, (0.42 + 0.4 * nat) * bright, 0.2, 0.68, 12, 34, 6021, 0, 1, 0);
         drawRainLayer(ctx, w, h, t, 12, 200, 66, weather, 0.4 * bright, 16, 38, 6022);
       });
       withParallax(s, 0.55, () => {
         // Hanging warm cafe pendant lights
         [0.18, 0.34, 0.68, 0.84].forEach((px, i) => {
-          drawPracticalLamp(ctx, w * px, h * (0.2 + (i % 2) * 0.05), 0.88, "pendant", key, shadow, flk, bright);
+          drawPracticalLamp(ctx, w * px, h * (0.2 + (i % 2) * 0.05), 0.88 + 0.22 * nat, "pendant", key, shadow, flk, bright * (1 + 0.5 * nat));
         });
         // Cafe counter sill bottom
         ctx.fillStyle = rgba(lerpRgb(shadow, [12, 8, 6], 0.7), 0.98);

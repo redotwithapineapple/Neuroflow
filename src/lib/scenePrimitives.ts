@@ -13,6 +13,8 @@ export type LampStyle =
   | "stone-lantern";
 
 export interface SceneRenderContext {
+  /** 0..1 — how strongly the world keeps its own natural environmental palette (0 = full theme tint) */
+  natural: number;
   ctx: CanvasRenderingContext2D;
   w: number;
   h: number;
@@ -675,7 +677,8 @@ export function drawGothicArchWindow(
   weatherRgb: RgbTuple,
   bokehRgb: RgbTuple,
   t: number,
-  seed = 404
+  seed = 404,
+  natural = 0
 ): void {
   const archTopY = y + w * 0.55;
   ctx.save();
@@ -691,9 +694,9 @@ export function drawGothicArchWindow(
 
   // Exterior twilight sky gradient
   const sg = ctx.createLinearGradient(0, y, 0, y + h);
-  sg.addColorStop(0, rgba(lerpRgb(skyRgb, [10, 14, 24], 0.45), 0.92));
-  sg.addColorStop(0.55, rgba(lerpRgb(skyRgb, weatherRgb, 0.32), 0.65));
-  sg.addColorStop(1, rgba(lerpRgb(skyRgb, [8, 10, 18], 0.6), 0.95));
+  sg.addColorStop(0, rgba(lerpRgb(lerpRgb(skyRgb, [10, 14, 24], 0.45 * (1 - natural)), weatherRgb, 0.5 * natural), 0.94));
+  sg.addColorStop(0.55, rgba(lerpRgb(skyRgb, weatherRgb, 0.32 + 0.6 * natural), 0.65 + 0.3 * natural));
+  sg.addColorStop(1, rgba(lerpRgb(lerpRgb(skyRgb, [8, 10, 18], 0.6 * (1 - natural)), weatherRgb, 0.3 * natural), 0.95));
   ctx.fillStyle = sg;
   ctx.fillRect(x, y, w, h);
 

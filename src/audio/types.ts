@@ -76,6 +76,7 @@ export type FontStyle = "sans" | "serif" | "mono";
 
 export type WorldSceneMode = "auto" | "abstract" | "oled";
 
+export type WorldLightingMode = "natural" | "full-tint";
 export type ParticleContrastMode = "auto" | "complementary" | "soft-white" | "match-theme";
 
 export type WorldPillStyle = "icons" | "theme-dots" | "text";
@@ -525,6 +526,7 @@ export interface CustomizationState {
   useCustomBackdrop: boolean;
   worldSceneMode: WorldSceneMode;
   particleContrast: ParticleContrastMode;
+  worldLighting: WorldLightingMode;
   horizonWaves: boolean;
   orbTextBloom: number;
   sceneParallax: boolean;

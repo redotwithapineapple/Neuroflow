@@ -38,7 +38,8 @@ function withParallax(s: SceneRenderContext, mult: number, fn: () => void): void
 
 export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean {
   const { ctx, w, h, t, rig, bright, bass, amEnv } = s;
-  const darkBase = lerpRgb(rig.bgBase, [0, 0, 0], 0.38);
+  const nat = s.natural;
+  const darkBase = lerpRgb(rig.bgBase, [0, 0, 0], 0.38 * (1 - 0.8 * nat));
   const shadow = rig.sceneAmbientShadow;
   const key = rig.sceneKeyLight;
   const weather = rig.weather;
@@ -62,9 +63,9 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         ctx.save();
         ctx.clip();
         const sg = ctx.createLinearGradient(0, wy, 0, wy + wh);
-        sg.addColorStop(0, rgba(lerpRgb(darkBase, weather, 0.22), 0.95));
-        sg.addColorStop(0.65, rgba(lerpRgb(shadow, weather, 0.34), 0.78));
-        sg.addColorStop(1, rgba(darkBase, 0.96));
+        sg.addColorStop(0, rgba(lerpRgb(darkBase, weather, 0.22 + 0.62 * nat), 0.95));
+        sg.addColorStop(0.65, rgba(lerpRgb(shadow, weather, 0.34 + 0.5 * nat), 0.85));
+        sg.addColorStop(1, rgba(lerpRgb(darkBase, weather, 0.34 * nat), 0.96));
         ctx.fillStyle = sg;
         ctx.fillRect(wx, wy, ww, wh);
         // Distant blurred skyline
@@ -99,7 +100,7 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
       });
       withParallax(s, 0.5, () => {
         // Wood-paneled wall left & desk surface
-        ctx.fillStyle = rgba(lerpRgb(shadow, [12, 8, 6], 0.58), 0.94);
+        ctx.fillStyle = rgba(lerpRgb(shadow, [12, 8, 6], 0.58 - 0.3 * nat), 0.94);
         ctx.fillRect(0, 0, w * 0.34, h);
         drawWoodTextureOverlay(ctx, 0, 0, w * 0.34, h, 0.28);
         // Desk ledge
@@ -114,7 +115,7 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         // Gooseneck brass lamp + warm beam
         const lx = w * 0.17;
         const ly = h * 0.61;
-        drawVolumetricCone(ctx, lx, ly + 8, Math.PI * 0.36, 0.88, h * 0.42, key, 0.34 * bright);
+        drawVolumetricCone(ctx, lx, ly + 8, Math.PI * 0.36, 0.88, h * 0.42, key, Math.min(0.85, 0.34 * (1 + 1.2 * nat)) * bright);
         drawPracticalLamp(ctx, lx, ly, Math.min(1.15, h / 720), "gooseneck", key, shadow, flk, bright);
       });
       withParallax(s, 1.0, () => {
@@ -131,12 +132,12 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         // Twin tall pointed gothic arched windows right
         const wy = h * 0.08;
         const wh = h * 0.65;
-        drawGothicArchWindow(ctx, w * 0.67, wy, w * 0.145, wh, darkBase, shadow, weather, bokeh, t, 1021);
-        drawGothicArchWindow(ctx, w * 0.835, wy, w * 0.145, wh, darkBase, shadow, weather, bokeh, t, 1022);
+        drawGothicArchWindow(ctx, w * 0.67, wy, w * 0.145, wh, darkBase, shadow, weather, bokeh, t, 1021, nat);
+        drawGothicArchWindow(ctx, w * 0.835, wy, w * 0.145, wh, darkBase, shadow, weather, bokeh, t, 1022, nat);
         // Rain haze spill just inside gothic sills
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        drawGlowDisc(ctx, w * 0.78, h * 0.5, w * 0.26, weather, 0.12 * bright);
+        drawGlowDisc(ctx, w * 0.78, h * 0.5, w * 0.26, weather, (0.12 + 0.2 * nat) * bright);
         ctx.restore();
       });
       withParallax(s, 0.55, () => {
@@ -181,13 +182,13 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         // Left double-shaded brass reading lamp + volumetric beam
         const lx = w * 0.13;
         const ly = h * 0.62;
-        drawVolumetricCone(ctx, lx, ly + 8, Math.PI * 0.38, 0.95, h * 0.46, key, 0.42 * bright * flk);
+        drawVolumetricCone(ctx, lx, ly + 8, Math.PI * 0.38, 0.95, h * 0.46, key, Math.min(0.9, 0.42 * (1 + 1.1 * nat)) * bright * flk);
         drawPracticalLamp(ctx, lx, ly, Math.min(1.18, h / 700), "pleated", key, shadow, flk, bright);
 
         // Right banker lamp + tiny flickering votive candle
         const rx = w * 0.79;
         const ry = h * 0.63;
-        drawVolumetricCone(ctx, rx, ry + 8, Math.PI * 0.56, 0.82, h * 0.34, key, 0.3 * bright * flk);
+        drawVolumetricCone(ctx, rx, ry + 8, Math.PI * 0.56, 0.82, h * 0.34, key, Math.min(0.8, 0.3 * (1 + 1.1 * nat)) * bright * flk);
         drawPracticalLamp(ctx, rx, ry, Math.min(0.95, h / 760), "banker", key, shadow, flk, bright);
         drawPracticalLamp(ctx, w * 0.875, h * 0.71, Math.min(0.9, h / 780), "candle", key, shadow, 0.9 + Math.sin(t * 9.5) * 0.1, bright);
       });
@@ -209,7 +210,7 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
     case "glass-observatory": {
       drawSkyWash(ctx, w, h, darkBase, lerpRgb(darkBase, rig.orbEdge, 0.16), shadow);
       withParallax(s, 0.18, () => {
-        drawStarfield(ctx, w, h, t, 160, weather, rig.orbCore, 0.82 * bright, 1031, 0.8);
+        drawStarfield(ctx, w, h, t, 160 + Math.round(120 * nat), weather, lerpRgb(rig.orbCore, [255, 240, 210], 0.5 * nat), Math.min(1, 0.82 + 0.3 * nat) * bright, 1031, 0.8);
         // Subtle diagonal Milky Way nebula veil
         ctx.save();
         ctx.globalCompositeOperation = "screen";
@@ -217,7 +218,7 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         ctx.rotate(-0.32);
         const ng = ctx.createLinearGradient(0, -h * 0.18, 0, h * 0.18);
         ng.addColorStop(0, "rgba(0,0,0,0)");
-        ng.addColorStop(0.5, rgba(lerpRgb(rig.orbEdge, weather, 0.45), 0.14 * bright));
+        ng.addColorStop(0.5, rgba(lerpRgb(rig.orbEdge, weather, 0.45 + 0.4 * nat), (0.14 + 0.2 * nat) * bright));
         ng.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = ng;
         ctx.fillRect(-w * 0.8, -h * 0.22, w * 1.6, h * 0.44);
@@ -247,8 +248,8 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
           ctx.moveTo(w * 0.5, -h * 0.06);
           ctx.quadraticCurveTo(w * (0.5 + i * 0.18), h * 0.3, w * (0.5 + i * 0.22), h * 0.76);
           ctx.stroke();
-          ctx.strokeStyle = rgba(weather, 0.18 * bright);
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = rgba(weather, (0.18 + 0.5 * nat) * bright);
+          ctx.lineWidth = 1 + 1.4 * nat;
           ctx.stroke();
         }
         // Catwalk deck balustrade
@@ -261,7 +262,7 @@ export function renderCategoryA(worldId: string, s: SceneRenderContext): boolean
         ctx.lineTo(w, h * 0.74);
         ctx.stroke();
         // Console indicator glow on right railing
-        drawGlowDisc(ctx, w * 0.78, h * 0.74, 48, key, 0.24 * bright);
+        drawGlowDisc(ctx, w * 0.78, h * 0.74, 48 + 30 * nat, key, (0.24 + 0.3 * nat) * bright);
         drawGlowDisc(ctx, w * 0.82, h * 0.74, 24, rig.orbCore, 0.32 * bright);
 
         // Refracting telescope silhouette left

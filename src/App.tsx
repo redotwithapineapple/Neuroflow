@@ -1006,6 +1006,7 @@ export default function App() {
         abstractScene={activeAtmosphere}
         lighting={activeLighting}
         particleContrast={custom.particleContrast}
+        worldLighting={custom.worldLighting}
         horizonWaves={custom.horizonWaves}
         orbTextBloom={custom.orbTextBloom}
         sceneParallax={custom.sceneParallax}

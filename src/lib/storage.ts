@@ -22,6 +22,7 @@ import type {
   NeuralEffectLevel,
   OrbStyleId,
   ParticleContrastMode,
+  WorldLightingMode,
   PillarId,
   RoomSpaceId,
   SessionStats,
@@ -74,6 +75,7 @@ const VALID_BYOK_PRESET: ByokProviderPreset[] = ["gemini", "groq", "openrouter",
 const VALID_ROOMS: RoomSpaceId[] = ["dry", "intimate-study", "wooden-cabin", "warm-hall", "glass-conservatory", "deep-cathedral"];
 const VALID_LIMITERS: LimiterPreset[] = ["gentle", "balanced", "night-flat"];
 const VALID_WORLD_SCENE_MODE: WorldSceneMode[] = ["auto", "abstract", "oled"];
+const VALID_WORLD_LIGHTING: WorldLightingMode[] = ["natural", "full-tint"];
 const VALID_PARTICLE_CONTRAST: ParticleContrastMode[] = ["auto", "complementary", "soft-white", "match-theme"];
 const VALID_WORLD_PILL_STYLE: WorldPillStyle[] = ["icons", "theme-dots", "text"];
 const VALID_OVERLAY_STRENGTH: BackdropOverlayStrength[] = ["subtle", "balanced", "vivid"];
@@ -182,6 +184,7 @@ export function getDefaultCustomization(): CustomizationState {
     useCustomBackdrop: false,
     worldSceneMode: "auto",
     particleContrast: "auto",
+    worldLighting: "natural",
     horizonWaves: true,
     orbTextBloom: 1.0,
     sceneParallax: true,
@@ -464,6 +467,7 @@ export function sanitizeCustomization(raw: unknown): CustomizationState {
     useCustomBackdrop: typeof o.useCustomBackdrop === "boolean" ? o.useCustomBackdrop : def.useCustomBackdrop,
     worldSceneMode: pick(o.worldSceneMode, VALID_WORLD_SCENE_MODE, def.worldSceneMode),
     particleContrast: pick(o.particleContrast, VALID_PARTICLE_CONTRAST, def.particleContrast),
+    worldLighting: pick(o.worldLighting, VALID_WORLD_LIGHTING, def.worldLighting),
     horizonWaves: typeof o.horizonWaves === "boolean" ? o.horizonWaves : def.horizonWaves,
     orbTextBloom: clamp(o.orbTextBloom, 0.4, 1.6, def.orbTextBloom),
     sceneParallax: typeof o.sceneParallax === "boolean" ? o.sceneParallax : def.sceneParallax,

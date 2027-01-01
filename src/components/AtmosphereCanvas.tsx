@@ -6,6 +6,7 @@ import type {
   MotionLevel,
   ParticleContrastMode,
   ThemeLightingRig,
+  WorldLightingMode,
   WorldSceneMode
 } from "../audio/types";
 import { getSceneBlueprint } from "../data/scenes";
@@ -26,6 +27,7 @@ import {
   drawSilkDrapery,
   type SceneRenderContext
 } from "../lib/scenePrimitives";
+import { applyNaturalPalette } from "../lib/worldPalettes";
 import { renderWorldScene } from "../lib/worldRenderers";
 
 interface AtmosphereCanvasProps {
@@ -34,6 +36,7 @@ interface AtmosphereCanvasProps {
   abstractScene: AtmosphereSceneId;
   lighting: ThemeLightingRig;
   particleContrast: ParticleContrastMode;
+  worldLighting: WorldLightingMode;
   horizonWaves: boolean;
   orbTextBloom: number;
   sceneParallax: boolean;
@@ -81,6 +84,7 @@ export function AtmosphereCanvas({
   abstractScene,
   lighting,
   particleContrast,
+  worldLighting,
   horizonWaves,
   orbTextBloom,
   sceneParallax,
@@ -101,6 +105,7 @@ export function AtmosphereCanvas({
   const abstractSceneRef = useRef(abstractScene);
   const targetRigRef = useRef<RgbLightingRig>(lightingToRgbRig(lighting));
   const contrastRef = useRef(particleContrast);
+  const worldLightingRef = useRef(worldLighting);
   const horizonWavesRef = useRef(horizonWaves);
   const bloomRef = useRef(orbTextBloom);
   const parallaxEnabledRef = useRef(sceneParallax);
@@ -118,6 +123,7 @@ export function AtmosphereCanvas({
   abstractSceneRef.current = abstractScene;
   targetRigRef.current = lightingToRgbRig(lighting);
   contrastRef.current = particleContrast;
+  worldLightingRef.current = worldLighting;
   horizonWavesRef.current = horizonWaves;
   bloomRef.current = orbTextBloom;
   parallaxEnabledRef.current = sceneParallax;
@@ -447,7 +453,7 @@ export function AtmosphereCanvas({
         const mode = sceneModeRef.current;
         const orbCenterX = width * 0.5;
         const orbCenterY = height * 0.47;
-        const orbShellR = Math.max(100, Math.min(145, Math.min(width, height) * 0.165));
+        const orbShellR = Math.max(82, Math.min(116, Math.min(width, height) * 0.105));
 
         ctx.clearRect(0, 0, width, height);
 
@@ -482,7 +488,9 @@ export function AtmosphereCanvas({
           // Full 48-World 3-Depth-Plane Painterly Engine with 1.4s easeInOutCubic crossfade
           const makeCtx = (g: CanvasRenderingContext2D, bpWorld: string): SceneRenderContext => {
             const bp = getSceneBlueprint(bpWorld);
+            const nat = worldLightingRef.current === "natural" ? applyNaturalPalette(bpWorld, sceneRig) : null;
             return {
+              natural: nat ? nat.amount : 0,
               ctx: g,
               w: width,
               h: height,
@@ -501,7 +509,7 @@ export function AtmosphereCanvas({
               overlayMult,
               reducedMotion: prefersReduced,
               isPlaying: playingRef.current,
-              rig: sceneRig
+              rig: nat ? nat.rig : sceneRig
             };
           };
 
@@ -552,7 +560,13 @@ export function AtmosphereCanvas({
         // Seamless dark corner vignette (frames the stage cleanly in the active theme's shadow hue)
         if (vignetteRef.current) {
           const bp = getSceneBlueprint(currentWorld);
-          drawCornerVignette(ctx, width, height, curRig.bgBase, mode === "oled" ? 0.5 : bp.vignetteStrength);
+          drawCornerVignette(
+            ctx,
+            width,
+            height,
+            curRig.bgBase,
+            mode === "oled" ? 0.5 : bp.vignetteStrength * (mode === "auto" && worldLightingRef.current === "natural" ? 0.4 : 1)
+          );
         }
       }
 

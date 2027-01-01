@@ -1,24 +1,31 @@
 :root {
-  --bg-base: #070913;
-  --surface-tint: #0e1324;
+  --bg-base: #070914;
+  --bg-base-rgb: 7, 9, 20;
+  --surface-tint: #10162c;
+  --surface-rgb: 16, 22, 44;
   --glass-opacity: 0.68;
   --glass-blur: 22px;
-  --glass-bg: rgba(14, 19, 36, var(--glass-opacity));
-  --glass-bg-strong: rgba(11, 15, 28, 0.86);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-border-strong: rgba(255, 255, 255, 0.16);
-  --glass-specular: rgba(255, 255, 255, 0.18);
+  --glass-bg: rgba(var(--surface-rgb), var(--glass-opacity));
+  --glass-bg-strong: rgba(var(--surface-rgb), 0.86);
+  --glass-border: rgba(var(--accent-rgb), 0.24);
+  --glass-border-strong: rgba(var(--accent-2-rgb), 0.36);
+  --glass-specular: rgba(255, 255, 255, 0.2);
   --text-primary: #f8fafc;
-  --text-secondary: rgba(226, 232, 240, 0.74);
-  --text-muted: rgba(148, 163, 184, 0.66);
+  --text-secondary: rgba(241, 245, 249, 0.82);
+  --text-muted: rgba(203, 213, 225, 0.68);
 
   /* Live interpolated theme & pillar accent tokens */
   --accent: #6366f1;
   --accent-2: #38bdf8;
-  --orb-core: #6366f1;
-  --accent-soft: rgba(99, 102, 241, 0.24);
-  --accent-glow: rgba(56, 189, 248, 0.44);
+  --orb-core: #818cf8;
   --accent-rgb: 99, 102, 241;
+  --accent-2-rgb: 56, 189, 248;
+  --orb-core-rgb: 129, 140, 248;
+  --accent-soft: rgba(var(--accent-rgb), 0.32);
+  --accent-strong: rgba(var(--accent-rgb), 0.56);
+  --accent-border: rgba(var(--accent-2-rgb), 0.62);
+  --accent-glow: rgba(var(--accent-2-rgb), 0.58);
+  --vibrancy-bg-tint: 0.3;
 
   --radius-sm: 10px;
   --radius-md: 14px;

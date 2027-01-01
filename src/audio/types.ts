@@ -42,7 +42,10 @@ export type AtmosphereSceneId =
   | "caustics"
   | "forest-mist"
   | "gradient-drift"
-  | "oled-black";
+  | "oled-black"
+  | "prism-waves"
+  | "neon-rain"
+  | "solar-veil";
 
 export type OrbStyleId =
   | "liquid"
@@ -50,11 +53,16 @@ export type OrbStyleId =
   | "constellation"
   | "horizon"
   | "lotus"
-  | "minimal";
+  | "minimal"
+  | "aurora-ribbon"
+  | "prism-bloom"
+  | "solar-flare";
 
-export type UiSoundPack = "wood" | "glass" | "analog" | "muted";
+export type UiSoundPack = "wood" | "glass" | "analog" | "muted" | "crystal" | "velvet";
 
-export type ChimeVoice = "felt-bell" | "marimba" | "glass-ping" | "bowl";
+export type ChimeVoice = "felt-bell" | "marimba" | "glass-ping" | "bowl" | "harp" | "kalimba";
+
+export type ColorVibrancy = "subtle" | "balanced" | "vivid" | "ultra";
 
 export type MotionLevel = "still" | "gentle" | "balanced" | "vivid";
 
@@ -467,6 +475,7 @@ export interface CustomizationState {
   customColors: CustomThemeColors;
   useCustomColors: boolean;
   syncColorsToPillar: boolean;
+  colorVibrancy: ColorVibrancy;
   orbStyle: OrbStyleId;
   orbSize: number;
   glowIntensity: number;

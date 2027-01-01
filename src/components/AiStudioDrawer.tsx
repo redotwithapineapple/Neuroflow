@@ -428,7 +428,7 @@ export function AiStudioDrawer({
           </div>
 
           {showByokPanel && (
-            <div className="mixer-row" style={{ gap: 9, borderColor: "rgba(56, 189, 248, 0.35)" }}>
+            <div className="mixer-row" style={{ gap: 9, borderColor: "var(--accent-border)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
                 <div className="mixer-label">Bring Your Own Key (Free Tiers Supported)</div>
                 <span className="hz-badge" style={{ fontSize: 10 }}>Stored only in your browser</span>

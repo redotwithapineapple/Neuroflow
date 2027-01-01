@@ -50,17 +50,22 @@ export interface PersistedState {
 const VALID_PILLARS: PillarId[] = ["focus", "relax", "sleep", "meditate"];
 const VALID_NEURAL: NeuralEffectLevel[] = ["low", "medium", "high"];
 const VALID_DENSITY: MusicDensity[] = ["sparse", "balanced", "lush"];
-const VALID_ORB: OrbStyleId[] = ["liquid", "rings", "constellation", "horizon", "lotus", "minimal"];
-const VALID_ATMO: ("auto" | AtmosphereSceneId)[] = [
-  "auto", "aurora", "rain-glass", "embers", "stardust", "caustics", "forest-mist", "gradient-drift", "oled-black"
+const VALID_ORB: OrbStyleId[] = [
+  "liquid", "rings", "constellation", "horizon", "lotus", "minimal",
+  "aurora-ribbon", "prism-bloom", "solar-flare"
 ];
+const VALID_ATMO: ("auto" | AtmosphereSceneId)[] = [
+  "auto", "aurora", "rain-glass", "embers", "stardust", "caustics", "forest-mist",
+  "gradient-drift", "oled-black", "prism-waves", "neon-rain", "solar-veil"
+];
+const VALID_VIBRANCY = ["subtle", "balanced", "vivid", "ultra"] as const;
 const VALID_MOTION: MotionLevel[] = ["still", "gentle", "balanced", "vivid"];
 const VALID_BLUR: GlassBlurLevel[] = ["off", "soft", "frosted", "heavy"];
 const VALID_CORNER: CornerStyle[] = ["crisp", "balanced", "soft", "pill"];
 const VALID_UI_DENSITY: DensityStyle[] = ["compact", "comfortable", "spacious"];
 const VALID_FONT: FontStyle[] = ["sans", "serif", "mono"];
-const VALID_PACK: UiSoundPack[] = ["wood", "glass", "analog", "muted"];
-const VALID_CHIME: ChimeVoice[] = ["felt-bell", "marimba", "glass-ping", "bowl"];
+const VALID_PACK: UiSoundPack[] = ["wood", "glass", "analog", "muted", "crystal", "velvet"];
+const VALID_CHIME: ChimeVoice[] = ["felt-bell", "marimba", "glass-ping", "bowl", "harp", "kalimba"];
 const VALID_BYOK_PRESET: ByokProviderPreset[] = ["gemini", "groq", "openrouter", "custom"];
 const VALID_ROOMS: RoomSpaceId[] = ["dry", "intimate-study", "wooden-cabin", "warm-hall", "glass-conservatory", "deep-cathedral"];
 const VALID_LIMITERS: LimiterPreset[] = ["gentle", "balanced", "night-flat"];
@@ -142,13 +147,14 @@ export function getDefaultCustomization(): CustomizationState {
       orbCore: "#6366f1"
     },
     useCustomColors: false,
-    syncColorsToPillar: true,
+    syncColorsToPillar: false,
+    colorVibrancy: "vivid",
     orbStyle: "liquid",
     orbSize: 1.0,
-    glowIntensity: 1.0,
+    glowIntensity: 1.15,
     noteRipples: true,
     atmosphereOverride: "auto",
-    atmosphereBrightness: 0.95,
+    atmosphereBrightness: 1.1,
     motionIntensity: "balanced",
     glassBlur: "frosted",
     cardOpacity: 0.68,
@@ -410,7 +416,13 @@ export function sanitizeCustomization(raw: unknown): CustomizationState {
       orbCore: safeHex(cc.orbCore, def.customColors.orbCore)
     },
     useCustomColors: typeof o.useCustomColors === "boolean" ? o.useCustomColors : def.useCustomColors,
-    syncColorsToPillar: typeof o.syncColorsToPillar === "boolean" ? o.syncColorsToPillar : def.syncColorsToPillar,
+    syncColorsToPillar:
+      o.colorVibrancy === undefined
+        ? false
+        : typeof o.syncColorsToPillar === "boolean"
+          ? o.syncColorsToPillar
+          : def.syncColorsToPillar,
+    colorVibrancy: pick(o.colorVibrancy, VALID_VIBRANCY, def.colorVibrancy),
     orbStyle: pick(o.orbStyle, VALID_ORB, def.orbStyle),
     orbSize: clamp(o.orbSize, 0.75, 1.25, def.orbSize),
     glowIntensity: clamp(o.glowIntensity, 0.2, 1.5, def.glowIntensity),

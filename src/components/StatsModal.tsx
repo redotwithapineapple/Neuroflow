@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Award, Check, Download, Sparkles, X } from "lucide-react";
 import type { SessionStats } from "../audio/types";
-import { getRankTitle, MILESTONES, THEME_PRESETS } from "../data/themes";
+import {
+  ATMOSPHERE_SCENES,
+  CHIME_VOICES,
+  getRankTitle,
+  MILESTONES,
+  ORB_STYLES,
+  THEME_PRESETS,
+  UI_SOUND_PACKS
+} from "../data/themes";
 import { todayKey } from "../lib/storage";
 
 interface StatsModalProps {
@@ -12,6 +20,7 @@ interface StatsModalProps {
   pillarLabel: string;
   accentColor: string;
   accentSecondary: string;
+  bgBase: string;
   isMember: boolean;
   memberHandle: string | null;
   backdropUrl: string | null;
@@ -40,6 +49,7 @@ export function StatsModal({
   pillarLabel,
   accentColor,
   accentSecondary,
+  bgBase,
   isMember,
   memberHandle,
   backdropUrl,
@@ -62,7 +72,7 @@ export function StatsModal({
       const H = 400;
       canvas.width = W;
       canvas.height = H;
-      ctx.fillStyle = "#070913";
+      ctx.fillStyle = bgBase;
       ctx.fillRect(0, 0, W, H);
       if (bgImg) {
         ctx.globalAlpha = 0.42;
@@ -70,13 +80,13 @@ export function StatsModal({
         ctx.globalAlpha = 1;
       }
       const g1 = ctx.createRadialGradient(640, 80, 10, 640, 80, 360);
-      g1.addColorStop(0, accentColor + "77");
-      g1.addColorStop(1, "rgba(7,9,19,0)");
+      g1.addColorStop(0, accentColor + "99");
+      g1.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g1;
       ctx.fillRect(0, 0, W, H);
       const g2 = ctx.createRadialGradient(140, 360, 10, 140, 360, 320);
-      g2.addColorStop(0, accentSecondary + "66");
-      g2.addColorStop(1, "rgba(7,9,19,0)");
+      g2.addColorStop(0, accentSecondary + "88");
+      g2.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g2;
       ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = "rgba(255,255,255,0.18)";
@@ -114,13 +124,19 @@ export function StatsModal({
     } else {
       drawCard(null);
     }
-  }, [open, tab, stats, worldName, pillarLabel, accentColor, accentSecondary, isMember, memberHandle, backdropUrl, rank]);
+  }, [open, tab, stats, worldName, pillarLabel, accentColor, accentSecondary, bgBase, isMember, memberHandle, backdropUrl, rank]);
 
   if (!open) return null;
 
   const days = getLast7Days();
   const maxMin = Math.max(15, ...days.map((d) => stats.dailyMinutes[d.key] ?? 0));
+  const freeThemesCount = THEME_PRESETS.filter((t) => !t.memberOnly).length;
+  const freeOrbsCount = ORB_STYLES.filter((o) => !o.memberOnly).length;
   const memberThemes = THEME_PRESETS.filter((t) => t.memberOnly);
+  const memberOrbs = ORB_STYLES.filter((o) => o.memberOnly);
+  const memberAtmos = ATMOSPHERE_SCENES.filter((a) => a.memberOnly);
+  const memberPacks = UI_SOUND_PACKS.filter((p) => p.memberOnly);
+  const memberChimes = CHIME_VOICES.filter((c) => c.memberOnly);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -222,23 +238,25 @@ export function StatsModal({
                   <div className="mixer-label">Guest</div>
                   <div className="mixer-desc"><Check size={12} /> All 48 Sensory Worlds</div>
                   <div className="mixer-desc"><Check size={12} /> 4-Tab Sound Studio &amp; 12 SFX</div>
-                  <div className="mixer-desc"><Check size={12} /> 10 Core Themes &amp; 3 Orb Styles</div>
+                  <div className="mixer-desc"><Check size={12} /> {freeThemesCount} Core Themes &amp; {freeOrbsCount} Orb Styles</div>
                   <div className="mixer-desc"><Check size={12} /> 3 Saved Custom Mixes</div>
                 </div>
-                <div className="mixer-row" style={{ borderColor: "rgba(var(--accent-rgb), 0.5)" }}>
+                <div className="mixer-row" style={{ borderColor: "var(--accent-border)" }}>
                   <div className="mixer-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
                     <Sparkles size={13} color="var(--accent-2)" />
                     <span>Publik Member (Free)</span>
                   </div>
-                  <div className="mixer-desc"><Check size={12} /> Ember Velvet, Sakura Dusk, Solar Gold &amp; Aurora Prism</div>
-                  <div className="mixer-desc"><Check size={12} /> Constellation, Pulse Horizon &amp; Lotus Orbs</div>
-                  <div className="mixer-desc"><Check size={12} /> Warm Marimba &amp; Bowl Chime Voices</div>
+                  <div className="mixer-desc"><Check size={12} /> {memberThemes.length} Extra Vivid Themes</div>
+                  <div className="mixer-desc"><Check size={12} /> {memberOrbs.length} Orbs &amp; {memberAtmos.length} Atmospheres</div>
+                  <div className="mixer-desc"><Check size={12} /> {memberPacks.length} Sound Packs &amp; {memberChimes.length} Chimes</div>
                   <div className="mixer-desc"><Check size={12} /> Unlimited Mixes &amp; Share Codes</div>
                 </div>
               </div>
 
               <div>
-                <div className="mixer-desc" style={{ marginBottom: 6 }}>4 Free Member Themes ($0 with Publik Sign-In)</div>
+                <div className="mixer-desc" style={{ marginBottom: 6 }}>
+                  {memberThemes.length} Free Member Themes ($0 with Publik Sign-In)
+                </div>
                 <div className="theme-grid" style={{ gridTemplateColumns: "repeat(2, 1fr)" }}>
                   {memberThemes.map((t) => (
                     <div key={t.id} style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255,255,255,0.12)" }}>

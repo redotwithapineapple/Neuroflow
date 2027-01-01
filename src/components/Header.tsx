@@ -55,7 +55,7 @@ export function Header({
   return (
     <header className="app-header">
       <div className="brand-group">
-        <img src="./icon.svg" alt="" className="brand-mark" aria-hidden="true" />
+        <div className="brand-mark brand-mark-orb" aria-hidden="true" />
         <span className="brand-name">NeuroFlow</span>
       </div>
 

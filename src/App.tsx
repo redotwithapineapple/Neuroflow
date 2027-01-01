@@ -95,14 +95,24 @@ const EMPTY_FLAGS: Record<LayerKey, boolean> = {
 };
 
 function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace("#", "");
+  const clean = hex.replace("#", "").trim();
   if (clean.length !== 6) return [99, 102, 241];
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
   return [
-    parseInt(clean.slice(0, 2), 16) || 99,
-    parseInt(clean.slice(2, 4), 16) || 102,
-    parseInt(clean.slice(4, 6), 16) || 241
+    Number.isNaN(r) ? 99 : r,
+    Number.isNaN(g) ? 102 : g,
+    Number.isNaN(b) ? 241 : b
   ];
 }
+
+const VIBRANCY_CONFIG = {
+  subtle: { uiAlpha: 0.78, glowMult: 0.8, bgTint: 0.14, canvasBoost: 0.88 },
+  balanced: { uiAlpha: 1.0, glowMult: 1.08, bgTint: 0.24, canvasBoost: 1.18 },
+  vivid: { uiAlpha: 1.32, glowMult: 1.42, bgTint: 0.36, canvasBoost: 1.56 },
+  ultra: { uiAlpha: 1.62, glowMult: 1.72, bgTint: 0.52, canvasBoost: 1.95 }
+} as const;
 
 function formatClock(totalSec: number): string {
   const s = Math.max(0, Math.floor(totalSec));
@@ -236,9 +246,10 @@ export default function App() {
     savePersistedState(persisted);
   }, [persisted]);
 
-  // Compute active theme + pillar palette smoothly
+  // Compute active theme + pillar palette smoothly (theme & custom colors take full priority unless sync is ON)
+  const vibrancy = VIBRANCY_CONFIG[custom.colorVibrancy] ?? VIBRANCY_CONFIG.vivid;
   const resolvedVisuals = useMemo(() => {
-    const sync = custom.syncColorsToPillar;
+    const sync = !custom.useCustomColors && custom.syncColorsToPillar;
     const baseHex = custom.useCustomColors ? custom.customColors.bgBase : activeTheme.bgBase;
     const surfaceHex = custom.useCustomColors ? custom.customColors.surfaceTint : activeTheme.surfaceTint;
     const accentHex = custom.useCustomColors
@@ -251,33 +262,59 @@ export default function App() {
       : sync
         ? activePillar.colors.accentSecondary
         : activeTheme.accentSecondary;
-    const orbCoreHex = custom.useCustomColors ? custom.customColors.orbCore : activeTheme.orbCore;
+    const orbCoreHex = custom.useCustomColors
+      ? custom.customColors.orbCore
+      : sync
+        ? activePillar.colors.accent
+        : activeTheme.orbCore;
     const rgb = hexToRgb(accentHex);
+    const rgb2 = hexToRgb(accent2Hex);
+    const orbRgb = hexToRgb(orbCoreHex);
     const orbPalette: [[number, number, number], [number, number, number], [number, number, number]] =
       custom.useCustomColors
-        ? [hexToRgb(accentHex), hexToRgb(accent2Hex), hexToRgb(orbCoreHex)]
+        ? [rgb, rgb2, orbRgb]
         : sync
           ? activeWorld.orbPalette
           : activeTheme.orbPalette;
-    return { baseHex, surfaceHex, accentHex, accent2Hex, orbCoreHex, rgb, orbPalette };
+    return { baseHex, surfaceHex, accentHex, accent2Hex, orbCoreHex, rgb, rgb2, orbRgb, orbPalette };
   }, [custom, activeTheme, activePillar.colors, activeWorld.orbPalette]);
 
   // Apply dynamic CSS variables smoothly
   useEffect(() => {
     const root = document.documentElement;
+    const br = hexToRgb(resolvedVisuals.baseHex);
     const sr = hexToRgb(resolvedVisuals.surfaceHex);
+    const ar = resolvedVisuals.rgb;
+    const a2r = resolvedVisuals.rgb2;
+    const ocr = resolvedVisuals.orbRgb;
+    const ua = vibrancy.uiAlpha;
+    const gm = vibrancy.glowMult;
+    const softAlpha = Math.min(0.48, 0.24 * ua);
+    const strongAlpha = Math.min(0.76, 0.44 * ua);
+    const borderAlpha = Math.min(0.84, 0.48 * ua);
+    const glowAlpha = Math.min(0.82, 0.44 * gm);
+
     root.style.setProperty("--bg-base", resolvedVisuals.baseHex);
+    root.style.setProperty("--bg-base-rgb", br.join(", "));
     root.style.setProperty("--surface-tint", resolvedVisuals.surfaceHex);
+    root.style.setProperty("--surface-rgb", sr.join(", "));
     root.style.setProperty("--accent", resolvedVisuals.accentHex);
     root.style.setProperty("--accent-2", resolvedVisuals.accent2Hex);
     root.style.setProperty("--orb-core", resolvedVisuals.orbCoreHex);
-    root.style.setProperty("--accent-rgb", resolvedVisuals.rgb.join(", "));
-    root.style.setProperty("--accent-soft", `rgba(${resolvedVisuals.rgb.join(", ")}, 0.24)`);
-    root.style.setProperty("--accent-glow", `rgba(${hexToRgb(resolvedVisuals.accent2Hex).join(", ")}, 0.44)`);
+    root.style.setProperty("--accent-rgb", ar.join(", "));
+    root.style.setProperty("--accent-2-rgb", a2r.join(", "));
+    root.style.setProperty("--orb-core-rgb", ocr.join(", "));
+    root.style.setProperty("--accent-soft", `rgba(${ar.join(", ")}, ${softAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-strong", `rgba(${ar.join(", ")}, ${strongAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-border", `rgba(${a2r.join(", ")}, ${borderAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-glow", `rgba(${a2r.join(", ")}, ${glowAlpha.toFixed(3)})`);
+    root.style.setProperty("--vibrancy-bg-tint", String(vibrancy.bgTint));
     root.style.setProperty("--glass-blur", BLUR_PX[custom.glassBlur]);
     root.style.setProperty("--glass-opacity", String(custom.cardOpacity));
     root.style.setProperty("--glass-bg", `rgba(${sr.join(", ")}, ${custom.cardOpacity})`);
-    root.style.setProperty("--glass-bg-strong", `rgba(${sr.join(", ")}, ${Math.min(0.96, custom.cardOpacity + 0.18)})`);
+    root.style.setProperty("--glass-bg-strong", `rgba(${sr.join(", ")}, ${Math.min(0.95, custom.cardOpacity + 0.16)})`);
+    root.style.setProperty("--glass-border", `rgba(${ar.join(", ")}, ${Math.min(0.42, 0.2 * ua).toFixed(3)})`);
+    root.style.setProperty("--glass-border-strong", `rgba(${a2r.join(", ")}, ${Math.min(0.56, 0.28 * ua).toFixed(3)})`);
     const rad = RADIUS_MAP[custom.cornerStyle];
     root.style.setProperty("--radius-sm", rad.sm);
     root.style.setProperty("--radius-md", rad.md);
@@ -291,7 +328,7 @@ export default function App() {
           ? "var(--font-mono)"
           : "var(--font-sans)"
     );
-  }, [resolvedVisuals, custom.glassBlur, custom.cardOpacity, custom.cornerStyle, custom.density, custom.fontStyle]);
+  }, [resolvedVisuals, vibrancy, custom.glassBlur, custom.cardOpacity, custom.cornerStyle, custom.density, custom.fontStyle]);
 
   const activeAtmosphere =
     custom.atmosphereOverride === "auto" ? activeWorld.atmosphere : custom.atmosphereOverride;
@@ -902,6 +939,8 @@ export default function App() {
         bgBase={resolvedVisuals.baseHex}
         isPlaying={isPlaying}
         brightness={custom.atmosphereBrightness}
+        vibrancyBoost={vibrancy.canvasBoost}
+        bgTint={vibrancy.bgTint}
         motionIntensity={custom.motionIntensity}
         backdropUrl={custom.useCustomBackdrop ? backdropUrl : null}
         backdropDim={custom.backdropDim}
@@ -989,6 +1028,7 @@ export default function App() {
           orbStyle={custom.orbStyle}
           orbSize={custom.orbSize}
           glowIntensity={custom.glowIntensity}
+          vibrancyBoost={vibrancy.canvasBoost}
           noteRipples={custom.noteRipples}
           motionIntensity={custom.motionIntensity}
           breathingRef={breathingLiveRef}
@@ -1436,6 +1476,7 @@ export default function App() {
         pillarLabel={activePillar.label}
         accentColor={resolvedVisuals.accentHex}
         accentSecondary={resolvedVisuals.accent2Hex}
+        bgBase={resolvedVisuals.baseHex}
         isMember={isMember}
         memberHandle={publikStatus?.handle ?? null}
         backdropUrl={custom.useCustomBackdrop ? backdropUrl : null}

@@ -16,7 +16,8 @@ const VALID_PILLARS: PillarId[] = ["focus", "relax", "sleep", "meditate"];
 const VALID_NEURAL: NeuralEffectLevel[] = ["low", "medium", "high"];
 const VALID_DENSITY: MusicDensity[] = ["sparse", "balanced", "lush"];
 const VALID_ATMO: AtmosphereSceneId[] = [
-  "aurora", "rain-glass", "embers", "stardust", "caustics", "forest-mist", "gradient-drift", "oled-black"
+  "aurora", "rain-glass", "embers", "stardust", "caustics", "forest-mist",
+  "gradient-drift", "oled-black", "prism-waves", "neon-rain", "solar-veil"
 ];
 
 function clamp(v: unknown, min: number, max: number, fallback: number): number {

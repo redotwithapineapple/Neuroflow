@@ -81,7 +81,7 @@ export function BreathingModal({
       const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r * 1.25);
       grad.addColorStop(0, accentSecondary + "aa");
       grad.addColorStop(0.6, accentColor + "66");
-      grad.addColorStop(1, "rgba(7,9,19,0)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);

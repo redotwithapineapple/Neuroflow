@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Copy, RotateCcw, Upload, X } from "lucide-react";
 import type {
+  ColorVibrancy,
   CornerStyle,
   CustomizationState,
   DensityStyle,
   FontStyle,
   GlassBlurLevel,
-  MotionLevel,
-  UiSoundPack
+  MotionLevel
 } from "../audio/types";
-import { ATMOSPHERE_SCENES, CHIME_VOICES, ORB_STYLES, THEME_PRESETS } from "../data/themes";
+import { ATMOSPHERE_SCENES, CHIME_VOICES, ORB_STYLES, THEME_PRESETS, UI_SOUND_PACKS } from "../data/themes";
 import { decodeThemeShareCode, encodeShareCode, getDefaultCustomization } from "../lib/storage";
 
 interface CustomizeDrawerProps {
@@ -23,6 +23,14 @@ interface CustomizeDrawerProps {
 }
 
 type CustomTab = "themes" | "visuals" | "surface" | "sound";
+type ThemeFilter = "all" | "free" | "member";
+
+const VIBRANCY_OPTIONS: { id: ColorVibrancy; label: string }[] = [
+  { id: "subtle", label: "Subtle" },
+  { id: "balanced", label: "Balanced" },
+  { id: "vivid", label: "Vivid" },
+  { id: "ultra", label: "Ultra" }
+];
 
 export function CustomizeDrawer({
   open,
@@ -34,6 +42,7 @@ export function CustomizeDrawer({
   onNotify
 }: CustomizeDrawerProps) {
   const [tab, setTab] = useState<CustomTab>("themes");
+  const [themeFilter, setThemeFilter] = useState<ThemeFilter>("all");
   const [importCode, setImportCode] = useState("");
   const [showImport, setShowImport] = useState(false);
 
@@ -42,6 +51,14 @@ export function CustomizeDrawer({
   const update = (patch: Partial<CustomizationState>) => {
     onChange({ ...customization, ...patch });
   };
+
+  const freeCount = THEME_PRESETS.filter((t) => !t.memberOnly).length;
+  const memberCount = THEME_PRESETS.filter((t) => t.memberOnly).length;
+  const visibleThemes = THEME_PRESETS.filter((t) => {
+    if (themeFilter === "free") return !t.memberOnly;
+    if (themeFilter === "member") return Boolean(t.memberOnly);
+    return true;
+  });
 
   const handleCopyTheme = async () => {
     const code = encodeShareCode("nftheme", customization);
@@ -77,7 +94,9 @@ export function CustomizeDrawer({
         <div className="panel-header">
           <div>
             <h2 className="panel-title">Customize Studio</h2>
-            <p className="panel-subtitle">Tailor themes, orbs, atmosphere, glass &amp; sound feel</p>
+            <p className="panel-subtitle">
+              {THEME_PRESETS.length} vivid themes · {ORB_STYLES.length} orbs · {ATMOSPHERE_SCENES.length} atmospheres
+            </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close customize">
             <X size={17} />
@@ -112,15 +131,15 @@ export function CustomizeDrawer({
                 className="mixer-row"
                 style={{
                   padding: "10px 12px",
-                  background: "color-mix(in srgb, var(--accent) 10%, rgba(255,255,255,0.03))",
-                  borderColor: "color-mix(in srgb, var(--accent) 28%, rgba(255,255,255,0.1))",
+                  background: "color-mix(in srgb, var(--accent) 14%, rgba(255,255,255,0.03))",
+                  borderColor: "color-mix(in srgb, var(--accent) 34%, rgba(255,255,255,0.1))",
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: 10
                 }}
               >
-                <span className="mixer-desc" style={{ color: "rgba(255,255,255,0.88)", fontSize: 12 }}>
+                <span className="mixer-desc" style={{ color: "rgba(255,255,255,0.9)", fontSize: 12 }}>
                   Member unlocks are <strong>100% free ($0)</strong> — just sign in with a Publik account. No credit card, subscription, or payment required.
                 </span>
                 {!isMember && (
@@ -135,10 +154,47 @@ export function CustomizeDrawer({
                 )}
               </div>
 
+              <div className="mixer-row">
+                <div className="mixer-row-top">
+                  <div>
+                    <div className="mixer-label">Color Vibrancy</div>
+                    <div className="mixer-desc">Controls saturation &amp; glow intensity across the entire app</div>
+                  </div>
+                  <span className="hz-badge" style={{ textTransform: "capitalize" }}>
+                    {customization.colorVibrancy === "ultra" ? "Ultra Vivid" : customization.colorVibrancy}
+                  </span>
+                </div>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                  {VIBRANCY_OPTIONS.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      className={`neural-btn${customization.colorVibrancy === v.id ? " active" : ""}`}
+                      style={{ padding: "6px 6px", fontSize: 11.5 }}
+                      onClick={() => update({ colorVibrancy: v.id })}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="filter-tabs" style={{ paddingRight: 4 }}>
+                <button type="button" className={`filter-tab${themeFilter === "all" ? " active" : ""}`} onClick={() => setThemeFilter("all")}>
+                  All ({THEME_PRESETS.length})
+                </button>
+                <button type="button" className={`filter-tab${themeFilter === "free" ? " active" : ""}`} onClick={() => setThemeFilter("free")}>
+                  Free ({freeCount})
+                </button>
+                <button type="button" className={`filter-tab${themeFilter === "member" ? " active" : ""}`} onClick={() => setThemeFilter("member")}>
+                  Member · Free ({memberCount})
+                </button>
+              </div>
+
               <div className="theme-grid">
-                {THEME_PRESETS.map((theme) => {
+                {visibleThemes.map((theme) => {
                   const locked = Boolean(theme.memberOnly && !isMember);
-                  const active = !customization.useCustomColors && customization.themeId === theme.id;
+                  const active = !customization.useCustomColors && !customization.syncColorsToPillar && customization.themeId === theme.id;
                   return (
                     <button
                       key={theme.id}
@@ -151,13 +207,13 @@ export function CustomizeDrawer({
                           onOpenPublik();
                           return;
                         }
-                        update({ themeId: theme.id, useCustomColors: false });
+                        update({ themeId: theme.id, useCustomColors: false, syncColorsToPillar: false });
                       }}
                     >
                       <div
                         className="theme-swatch-bar"
                         style={{
-                          background: `linear-gradient(135deg, ${theme.gradient[0]} 0%, ${theme.gradient[1]} 55%, ${theme.gradient[2]} 100%)`
+                          background: `linear-gradient(135deg, ${theme.gradient[0]} 0%, ${theme.gradient[1]} 52%, ${theme.gradient[2]} 100%)`
                         }}
                       >
                         {locked && <span className="perk-badge" title="Free with Publik sign-in ($0)">Member · Free</span>}
@@ -175,12 +231,17 @@ export function CustomizeDrawer({
                 <div className="mixer-row-top">
                   <div>
                     <div className="mixer-label">Custom Color Builder</div>
-                    <div className="mixer-desc">Craft your own live obsidian palette</div>
+                    <div className="mixer-desc">Override every theme color live across the orb, dock &amp; sky</div>
                   </div>
                   <button
                     type="button"
                     className={`dock-pill-btn${customization.useCustomColors ? " active" : ""}`}
-                    onClick={() => update({ useCustomColors: !customization.useCustomColors })}
+                    onClick={() =>
+                      update({
+                        useCustomColors: !customization.useCustomColors,
+                        syncColorsToPillar: false
+                      })
+                    }
                   >
                     {customization.useCustomColors ? "Active" : "Enable"}
                   </button>
@@ -202,6 +263,7 @@ export function CustomizeDrawer({
                         onChange={(e) =>
                           update({
                             useCustomColors: true,
+                            syncColorsToPillar: false,
                             customColors: { ...customization.customColors, [c.key]: e.target.value }
                           })
                         }
@@ -210,12 +272,21 @@ export function CustomizeDrawer({
                     </label>
                   ))}
                 </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                  <span className="mixer-desc">Sync accents to active pillar</span>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 4 }}>
+                  <div>
+                    <div className="mixer-label" style={{ fontSize: 12 }}>Sync Colors to Active Pillar</div>
+                    <div className="mixer-desc">Let Focus / Relax / Sleep / Meditate override your theme accents automatically</div>
+                  </div>
                   <button
                     type="button"
                     className={`dock-pill-btn${customization.syncColorsToPillar ? " active" : ""}`}
-                    onClick={() => update({ syncColorsToPillar: !customization.syncColorsToPillar })}
+                    style={{ flexShrink: 0 }}
+                    onClick={() =>
+                      update({
+                        syncColorsToPillar: !customization.syncColorsToPillar,
+                        useCustomColors: !customization.syncColorsToPillar ? false : customization.useCustomColors
+                      })
+                    }
                   >
                     {customization.syncColorsToPillar ? "On" : "Off"}
                   </button>
@@ -296,7 +367,7 @@ export function CustomizeDrawer({
 
               <div>
                 <div className="mixer-desc" style={{ marginBottom: 6 }}>Atmosphere Scene</div>
-                <div className="filter-tabs" style={{ flexWrap: "wrap" }}>
+                <div className="filter-tabs" style={{ flexWrap: "wrap", paddingRight: 4, WebkitMaskImage: "none", maskImage: "none" }}>
                   <button
                     type="button"
                     className={`filter-tab${customization.atmosphereOverride === "auto" ? " active" : ""}`}
@@ -304,16 +375,27 @@ export function CustomizeDrawer({
                   >
                     Match World
                   </button>
-                  {ATMOSPHERE_SCENES.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={`filter-tab${customization.atmosphereOverride === s.id ? " active" : ""}`}
-                      onClick={() => update({ atmosphereOverride: s.id })}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
+                  {ATMOSPHERE_SCENES.map((s) => {
+                    const locked = Boolean(s.memberOnly && !isMember);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={`filter-tab${customization.atmosphereOverride === s.id ? " active" : ""}`}
+                        title={locked ? "Free with Publik sign-in ($0)" : s.desc}
+                        onClick={() => {
+                          if (locked) {
+                            onNotify("Free with Publik sign-in ($0) — no payment required");
+                            onOpenPublik();
+                            return;
+                          }
+                          update({ atmosphereOverride: s.id });
+                        }}
+                      >
+                        {s.name}{locked ? " · Free" : ""}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -449,17 +531,29 @@ export function CustomizeDrawer({
             <>
               <div className="mixer-row">
                 <span className="mixer-label">UI Sound Pack</span>
-                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
-                  {([
-                    { id: "wood", label: "Soft Wood" },
-                    { id: "glass", label: "Glass" },
-                    { id: "analog", label: "Analog" },
-                    { id: "muted", label: "Muted" }
-                  ] as { id: UiSoundPack; label: string }[]).map((p) => (
-                    <button key={p.id} type="button" className={`neural-btn${customization.uiSoundPack === p.id ? " active" : ""}`} onClick={() => update({ uiSoundPack: p.id })}>
-                      {p.label}
-                    </button>
-                  ))}
+                <div className="theme-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {UI_SOUND_PACKS.map((p) => {
+                    const locked = Boolean(p.memberOnly && !isMember);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`dock-pill-btn${customization.uiSoundPack === p.id ? " active" : ""}`}
+                        style={{ justifyContent: "center", fontSize: 11.5, padding: "6px 8px" }}
+                        title={locked ? "Free with Publik sign-in ($0)" : p.name}
+                        onClick={() => {
+                          if (locked) {
+                            onNotify("Free with Publik sign-in ($0) — no payment required");
+                            onOpenPublik();
+                            return;
+                          }
+                          update({ uiSoundPack: p.id });
+                        }}
+                      >
+                        {p.name}{locked ? " · Free" : ""}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

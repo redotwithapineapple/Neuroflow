@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, ExternalLink, KeyRound, RefreshCw, Sparkles, X } from "lucide-react";
 import type { ByokConfig } from "../audio/types";
+import { ATMOSPHERE_SCENES, CHIME_VOICES, ORB_STYLES, THEME_PRESETS, UI_SOUND_PACKS } from "../data/themes";
 import {
   fetchPublikPlan,
   runInAppPublikEmbed,
@@ -39,6 +40,11 @@ export function PublikModal({
 
   const isSignedIn = Boolean(status?.claimed);
   const isUnconfigured = status?.state === "unconfigured";
+  const memberThemes = THEME_PRESETS.filter((t) => t.memberOnly);
+  const memberOrbs = ORB_STYLES.filter((o) => o.memberOnly);
+  const memberAtmos = ATMOSPHERE_SCENES.filter((a) => a.memberOnly);
+  const memberPacks = UI_SOUND_PACKS.filter((p) => p.memberOnly);
+  const memberChimes = CHIME_VOICES.filter((c) => c.memberOnly);
 
   const handleSignIn = async () => {
     setBusy(true);
@@ -153,7 +159,7 @@ export function PublikModal({
           )}
 
           {(isUnconfigured || inlineNotice) && (
-            <div className="mixer-row" style={{ borderColor: "rgba(var(--accent-rgb), 0.45)", gap: 8 }}>
+            <div className="mixer-row" style={{ borderColor: "var(--accent-border)", gap: 8 }}>
               <div className="mixer-label">Live sign-in status</div>
               <div className="mixer-desc">
                 {inlineNotice ??
@@ -219,14 +225,15 @@ export function PublikModal({
           ) : (
             <div className="mixer-row" style={{ gap: 7 }}>
               <div className="mixer-label">Free unlocks included with sign-in ($0)</div>
-              <div className="mixer-desc"><Check size={12} /> 4 Themes: Ember Velvet, Sakura Dusk, Solar Gold &amp; Aurora Prism</div>
-              <div className="mixer-desc"><Check size={12} /> 3 Orb Skins: Constellation, Pulse Horizon &amp; Lotus Mandala</div>
-              <div className="mixer-desc"><Check size={12} /> 2 Chime Voices: Warm Marimba &amp; Bowl Resonance</div>
+              <div className="mixer-desc"><Check size={12} /> {memberThemes.length} Vivid Themes: {memberThemes.slice(0, 4).map((t) => t.name).join(", ")} &amp; {Math.max(0, memberThemes.length - 4)} more</div>
+              <div className="mixer-desc"><Check size={12} /> {memberOrbs.length} Orb Skins: {memberOrbs.map((o) => o.name).join(", ")}</div>
+              <div className="mixer-desc"><Check size={12} /> {memberAtmos.length} Atmospheres: {memberAtmos.map((a) => a.name).join(", ")}</div>
+              <div className="mixer-desc"><Check size={12} /> {memberPacks.length} Sound Packs &amp; {memberChimes.length} Chimes: {memberPacks.map((p) => p.name).join(", ")} + {memberChimes.slice(0, 2).map((c) => c.name).join(", ")} &amp; more</div>
               <div className="mixer-desc"><Check size={12} /> Unlimited Saved Mixes &amp; Share Codes</div>
               <div className="mixer-desc"><Check size={12} /> Mood-to-Mix, Live Remixer, Session Journeys &amp; Brain Dump</div>
               <div className="mixer-desc"><Check size={12} /> Custom AI Ambient Backdrop Artwork</div>
               {byok.enabled && (
-                <div className="mixer-desc" style={{ color: "#93c5fd", marginTop: 4 }}>
+                <div className="mixer-desc" style={{ color: "var(--accent-2)", marginTop: 4 }}>
                   You also have a custom API key active in AI Studio.
                 </div>
               )}

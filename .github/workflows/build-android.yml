@@ -19,6 +19,8 @@ jobs:
           java-version: 21
 
       - name: Build Web Bundle
+        env:
+          VITE_API_BASE_URL: https://neuroflow-lilac.vercel.app
         run: |
           npm ci
           npm run build

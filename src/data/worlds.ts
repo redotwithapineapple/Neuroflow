@@ -84,20 +84,20 @@ const SEEDS: WorldSeed[] = [
   {
     id: "glass-observatory", name: "Glass Observatory", tagline: "Crystalline lydian sparkle and crisp high focus",
     category: "study", moodTags: ["Musical", "Bright"], pillar: "focus", subMode: "high-focus",
-    scale: "lydian", rootHz: 261.63, noteCadenceMs: 2200, reverbSize: 3.6, reverbWet: 0.46, lpfHz: 12200, hpfHz: 52,
-    beatHz: 38.0, carrierHz: 224, binauralBlend: 0.36, isochronicBlend: 0.22, thunderChance: 0, bowlMode: true,
+    scale: "lydian", rootHz: 261.63, noteCadenceMs: 2200, reverbSize: 3.6, reverbWet: 0.46, lpfHz: 6400, hpfHz: 52,
+    beatHz: 38.0, carrierHz: 224, binauralBlend: 0.36, isochronicBlend: 0.08, thunderChance: 0, bowlMode: true,
     atmosphere: "stardust", swatch: "#0ea5e9", gradient: ["#082f49", "#0284c7", "#6366f1"], symbol: "✧",
     orbPalette: [[14, 165, 233], [99, 102, 241], [125, 211, 252]],
-    mix: { entrainment: 0.84, brown: 0.1, pinkWhite: 0.28, keys: 0.72, pad: 0.46, rain: 0, ocean: 0, wind: 0.08, hearth: 0, subBass: 0.06 }
+    mix: { entrainment: 0.62, brown: 0.1, pinkWhite: 0.12, keys: 0.72, pad: 0.46, rain: 0, ocean: 0, wind: 0.08, hearth: 0, subBass: 0.06 }
   },
   {
     id: "brutalist-quiet", name: "Brutalist Quiet", tagline: "Clean architectural hush with sparse stone echoes",
     category: "study", moodTags: ["Minimal", "No Melody"], pillar: "focus", subMode: "deep-work",
-    scale: "dorian", rootHz: 174.61, noteCadenceMs: 5200, reverbSize: 3.9, reverbWet: 0.48, lpfHz: 6800, hpfHz: 55,
+    scale: "dorian", rootHz: 174.61, noteCadenceMs: 5200, reverbSize: 3.9, reverbWet: 0.48, lpfHz: 3600, hpfHz: 55,
     beatHz: 15.0, carrierHz: 188, binauralBlend: 0.24, isochronicBlend: 0.08, thunderChance: 0,
     atmosphere: "gradient-drift", swatch: "#94a3b8", gradient: ["#0f172a", "#334155", "#64748b"], symbol: "▭",
     orbPalette: [[148, 163, 184], [100, 116, 139], [56, 189, 248]],
-    mix: { entrainment: 0.58, brown: 0.2, pinkWhite: 0.32, keys: 0.12, pad: 0.3, rain: 0, ocean: 0, wind: 0.14, hearth: 0, subBass: 0.08 }
+    mix: { entrainment: 0.58, brown: 0.2, pinkWhite: 0.14, keys: 0.12, pad: 0.3, rain: 0, ocean: 0, wind: 0.14, hearth: 0, subBass: 0.08 }
   },
   {
     id: "archival-reading", name: "Archival Reading Room", tagline: "Soft pages, subtle analog air, warm Rhodes notes",
@@ -111,11 +111,11 @@ const SEEDS: WorldSeed[] = [
   {
     id: "late-lab", name: "Late Lab", tagline: "Bright rhythmic lift for sharp late-night building",
     category: "study", moodTags: ["Musical", "Bright"], pillar: "focus", subMode: "coding-sprint",
-    scale: "lydian", rootHz: 246.94, noteCadenceMs: 2100, reverbSize: 2.7, reverbWet: 0.36, lpfHz: 11400, hpfHz: 50,
-    beatHz: 18.0, carrierHz: 204, binauralBlend: 0.3, isochronicBlend: 0.14, thunderChance: 0,
+    scale: "lydian", rootHz: 246.94, noteCadenceMs: 2100, reverbSize: 2.7, reverbWet: 0.36, lpfHz: 5800, hpfHz: 50,
+    beatHz: 18.0, carrierHz: 204, binauralBlend: 0.3, isochronicBlend: 0.06, thunderChance: 0,
     atmosphere: "aurora", swatch: "#22d3ee", gradient: ["#083344", "#0891b2", "#6366f1"], symbol: "⌘",
     orbPalette: [[34, 211, 238], [99, 102, 241], [14, 165, 233]],
-    mix: { entrainment: 0.72, brown: 0.12, pinkWhite: 0.24, keys: 0.66, pad: 0.48, rain: 0.12, ocean: 0, wind: 0, hearth: 0, subBass: 0.08 }
+    mix: { entrainment: 0.72, brown: 0.12, pinkWhite: 0.11, keys: 0.66, pad: 0.48, rain: 0.12, ocean: 0, wind: 0, hearth: 0, subBass: 0.08 }
   },
 
   // ==================== 2. RAIN & STORM (6) ====================
@@ -335,11 +335,11 @@ const SEEDS: WorldSeed[] = [
   {
     id: "wool-blanket", name: "Wool Blanket", tagline: "Thick gentle hush wrapped around soft warm pads",
     category: "cozy", moodTags: ["Cozy", "Sleep-Safe", "No Melody"], pillar: "sleep", subMode: "night-reset",
-    scale: "pentatonic", rootHz: 174.61, noteCadenceMs: 5200, reverbSize: 3.4, reverbWet: 0.42, lpfHz: 4800, hpfHz: 38,
+    scale: "pentatonic", rootHz: 174.61, noteCadenceMs: 5200, reverbSize: 3.4, reverbWet: 0.42, lpfHz: 2800, hpfHz: 38,
     beatHz: 2.0, carrierHz: 112, binauralBlend: 0.14, isochronicBlend: 0, thunderChance: 0,
     atmosphere: "oled-black", swatch: "#a78bfa", gradient: ["#1e1b4b", "#5b21b6", "#312e81"], symbol: "◒",
     orbPalette: [[167, 139, 250], [124, 58, 237], [96, 165, 250]],
-    mix: { entrainment: 0.3, brown: 0.48, pinkWhite: 0.12, keys: 0.14, pad: 0.36, rain: 0, ocean: 0, wind: 0, hearth: 0.16, subBass: 0.18 }
+    mix: { entrainment: 0.3, brown: 0.4, pinkWhite: 0.04, keys: 0.14, pad: 0.36, rain: 0, ocean: 0, wind: 0, hearth: 0.16, subBass: 0.18 }
   },
 
   // ==================== 6. ANALOG, VINYL & CAFE (6) ====================
@@ -476,29 +476,29 @@ const SEEDS: WorldSeed[] = [
   {
     id: "pink-velvet", name: "Pink Velvet", tagline: "Silky balanced hush that gently masks distractions",
     category: "cosmic", moodTags: ["No Melody", "Minimal", "Sleep-Safe"], pillar: "focus", subMode: "deep-work",
-    scale: "pentatonic", rootHz: 220, noteCadenceMs: 6000, reverbSize: 3.0, reverbWet: 0.28, lpfHz: 7200, hpfHz: 42,
+    scale: "pentatonic", rootHz: 220, noteCadenceMs: 6000, reverbSize: 3.0, reverbWet: 0.28, lpfHz: 3200, hpfHz: 42,
     beatHz: 15.0, carrierHz: 196, binauralBlend: 0.2, isochronicBlend: 0.06, thunderChance: 0,
     atmosphere: "gradient-drift", swatch: "#f472b6", gradient: ["#1f1024", "#9d174d", "#6366f1"], symbol: "◌",
     orbPalette: [[244, 114, 182], [192, 132, 252], [99, 102, 241]],
-    mix: { entrainment: 0.56, brown: 0.26, pinkWhite: 0.72, keys: 0, pad: 0.08, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.08 }
+    mix: { entrainment: 0.56, brown: 0.22, pinkWhite: 0.34, keys: 0, pad: 0.14, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.08 }
   },
   {
     id: "pure-brown-blanket", name: "Pure Brown Blanket", tagline: "Smooth steady velvet wash with zero distracting melody",
     category: "cosmic", moodTags: ["No Melody", "Deep Bass", "Sleep-Safe"], pillar: "focus", subMode: "deep-work",
-    scale: "dorian", rootHz: 174.61, noteCadenceMs: 6500, reverbSize: 2.6, reverbWet: 0.22, lpfHz: 3200, hpfHz: 34,
+    scale: "dorian", rootHz: 174.61, noteCadenceMs: 6500, reverbSize: 2.6, reverbWet: 0.22, lpfHz: 2200, hpfHz: 34,
     beatHz: 14.0, carrierHz: 180, binauralBlend: 0.14, isochronicBlend: 0.04, thunderChance: 0,
     atmosphere: "oled-black", swatch: "#d97706", gradient: ["#17100c", "#78350f", "#27272a"], symbol: "■",
     orbPalette: [[217, 119, 6], [120, 53, 15], [168, 162, 158]],
-    mix: { entrainment: 0.52, brown: 0.72, pinkWhite: 0.12, keys: 0, pad: 0, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.26 }
+    mix: { entrainment: 0.52, brown: 0.54, pinkWhite: 0.03, keys: 0, pad: 0, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.26 }
   },
   {
     id: "zero-g-hum", name: "Zero-G Hum", tagline: "Hypnotic cabin resonance and wide deep-space calm",
     category: "cosmic", moodTags: ["Deep Bass", "No Melody", "Minimal"], pillar: "sleep", subMode: "deep-rest",
-    scale: "lydian", rootHz: 164.81, noteCadenceMs: 5800, reverbSize: 4.7, reverbWet: 0.54, lpfHz: 4600, hpfHz: 30,
+    scale: "lydian", rootHz: 164.81, noteCadenceMs: 5800, reverbSize: 4.7, reverbWet: 0.54, lpfHz: 2800, hpfHz: 30,
     beatHz: 3.0, carrierHz: 120, binauralBlend: 0.28, isochronicBlend: 0.06, thunderChance: 0,
     atmosphere: "stardust", swatch: "#818cf8", gradient: ["#020617", "#312e81", "#0f766e"], symbol: "◎",
     orbPalette: [[129, 140, 248], [45, 212, 191], [76, 29, 149]],
-    mix: { entrainment: 0.44, brown: 0.52, pinkWhite: 0.08, keys: 0.04, pad: 0.42, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.38 }
+    mix: { entrainment: 0.44, brown: 0.36, pinkWhite: 0.03, keys: 0.04, pad: 0.42, rain: 0, ocean: 0, wind: 0, hearth: 0, subBass: 0.38 }
   },
   {
     id: "emerald-void", name: "Emerald Void", tagline: "Aurora-lit silence with deep velvet pads and shimmer",

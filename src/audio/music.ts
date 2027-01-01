@@ -70,13 +70,22 @@ function semiToHz(rootHz: number, semis: number): number {
   return rootHz * Math.pow(2, semis / 12);
 }
 
-const ROOM_SPACE_CONFIG: Record<RoomSpaceId, { dampBase: number; dampDrop: number; decayMult: number; hpf: number; gain: number }> = {
-  dry: { dampBase: 0.25, dampDrop: 0.2, decayMult: 0.4, hpf: 240, gain: 0.08 },
-  "intimate-study": { dampBase: 0.45, dampDrop: 0.25, decayMult: 0.65, hpf: 190, gain: 0.55 },
-  "wooden-cabin": { dampBase: 0.38, dampDrop: 0.3, decayMult: 0.78, hpf: 165, gain: 0.68 },
-  "warm-hall": { dampBase: 0.56, dampDrop: 0.34, decayMult: 1.0, hpf: 160, gain: 0.9 },
-  "glass-conservatory": { dampBase: 0.78, dampDrop: 0.22, decayMult: 1.25, hpf: 210, gain: 0.92 },
-  "deep-cathedral": { dampBase: 0.62, dampDrop: 0.28, decayMult: 1.55, hpf: 140, gain: 1.0 }
+export const ROOM_SPACE_DEFAULTS: Record<RoomSpaceId, { label: string; decaySec: number; mix: number }> = {
+  dry: { label: "Dry", decaySec: 0.6, mix: 0.08 },
+  "intimate-study": { label: "Intimate Study", decaySec: 1.4, mix: 0.28 },
+  "wooden-cabin": { label: "Wooden Cabin", decaySec: 2.1, mix: 0.36 },
+  "warm-hall": { label: "Warm Hall", decaySec: 3.0, mix: 0.42 },
+  "glass-conservatory": { label: "Glass Conservatory", decaySec: 4.1, mix: 0.52 },
+  "deep-cathedral": { label: "Deep Cathedral", decaySec: 5.4, mix: 0.62 }
+};
+
+const ROOM_SPACE_CONFIG: Record<RoomSpaceId, { dampBase: number; dampDrop: number; hpf: number; gain: number }> = {
+  dry: { dampBase: 0.25, dampDrop: 0.2, hpf: 240, gain: 0.08 },
+  "intimate-study": { dampBase: 0.45, dampDrop: 0.25, hpf: 190, gain: 0.55 },
+  "wooden-cabin": { dampBase: 0.38, dampDrop: 0.3, hpf: 165, gain: 0.68 },
+  "warm-hall": { dampBase: 0.56, dampDrop: 0.34, hpf: 160, gain: 0.9 },
+  "glass-conservatory": { dampBase: 0.78, dampDrop: 0.22, hpf: 210, gain: 0.92 },
+  "deep-cathedral": { dampBase: 0.62, dampDrop: 0.28, hpf: 140, gain: 1.0 }
 };
 
 function createReverbImpulse(
@@ -87,7 +96,7 @@ function createReverbImpulse(
 ): AudioBuffer {
   const sr = ctx.sampleRate;
   const prof = ROOM_SPACE_CONFIG[space];
-  const clamped = Math.min(6.2, Math.max(0.6, durationSec * prof.decayMult));
+  const clamped = Math.min(6.0, Math.max(0.5, durationSec));
   const length = Math.floor(sr * clamped);
   const impulse = ctx.createBuffer(2, length, sr);
 
@@ -384,7 +393,7 @@ export class MusicEngine {
     this.reverbWet.gain.setTargetAtTime(safeWet, now, 0.45);
     this.revHPF.frequency.setTargetAtTime(ROOM_SPACE_CONFIG[roomSpace].hpf, now, 0.25);
 
-    if (Math.abs(reverbSize - this.currentReverbSize) > 0.45 || roomSpace !== this.currentRoomSpace) {
+    if (Math.abs(reverbSize - this.currentReverbSize) > 0.08 || roomSpace !== this.currentRoomSpace) {
       this.currentReverbSize = reverbSize;
       this.currentRoomSpace = roomSpace;
       this.reverbNode.buffer = createReverbImpulse(this.ctx, reverbSize, roomSpace);

@@ -7,9 +7,9 @@ import type {
 
 // Musical sinusoidal AM modulation depths (never harsh choppy gating)
 const NEURAL_AM_DEPTH: Record<NeuralEffectLevel, number> = {
-  low: 0.06,
-  medium: 0.14,
-  high: 0.26
+  low: 0.05,
+  medium: 0.12,
+  high: 0.2
 };
 
 export interface EntrainmentMetrics {
@@ -36,6 +36,7 @@ export class EntrainmentEngine {
   private ctx: AudioContext;
   readonly amInput: GainNode;
   private amBus: GainNode;
+  private amWarmShelf: BiquadFilterNode;
   private amLfo: OscillatorNode;
   private amLfoGain: GainNode;
   private amShaperLP: BiquadFilterNode;
@@ -93,18 +94,24 @@ export class EntrainmentEngine {
     this.amShaperLP.frequency.value = 28;
     this.amShaperLP.Q.value = 0.5;
 
+    this.amWarmShelf = ctx.createBiquadFilter();
+    this.amWarmShelf.type = "highshelf";
+    this.amWarmShelf.frequency.value = 2200;
+    this.amWarmShelf.gain.value = -3.0;
+
     this.amLfo.connect(this.amShaperLP);
     this.amShaperLP.connect(this.amLfoGain);
     this.amLfoGain.connect(this.amBus.gain);
     this.amInput.connect(this.amBus);
-    this.amBus.connect(destination);
+    this.amBus.connect(this.amWarmShelf);
+    this.amWarmShelf.connect(destination);
     this.amLfo.start();
 
     // 2. Subtle stereo binaural beats (softly low-passed so never piercing)
     this.binauralFilter = ctx.createBiquadFilter();
     this.binauralFilter.type = "lowpass";
-    this.binauralFilter.frequency.value = 420;
-    this.binauralFilter.Q.value = 0.55;
+    this.binauralFilter.frequency.value = 340;
+    this.binauralFilter.Q.value = 0.5;
 
     this.binauralGain = ctx.createGain();
     this.binauralGain.gain.value = 0.0001;
@@ -154,7 +161,8 @@ export class EntrainmentEngine {
 
     const isoFilter = ctx.createBiquadFilter();
     isoFilter.type = "lowpass";
-    isoFilter.frequency.value = 460;
+    isoFilter.frequency.value = 320;
+    isoFilter.Q.value = 0.5;
 
     this.isoModLfo.connect(this.isoModDepth).connect(this.isoGate.gain);
     this.isoCarrier.connect(this.isoGate);
@@ -215,8 +223,8 @@ export class EntrainmentEngine {
     const smoothCut = Math.max(safeBeat * 1.4, 8 + (1 - smoothness) * 70);
     this.amShaperLP.frequency.setTargetAtTime(smoothCut, now, tc);
 
-    const maxDepth = NEURAL_AM_DEPTH[neuralLevel] * scale * (mode === "harmonic-pulse" ? 1.15 : 1);
-    const configured = Math.min(0.32, maxDepth * clampedMix);
+    const maxDepth = NEURAL_AM_DEPTH[neuralLevel] * scale * (mode === "harmonic-pulse" ? 1.1 : 1);
+    const configured = Math.min(0.24, maxDepth * clampedMix);
     const targetDepth = amEnabled ? configured : 0;
 
     this.currentBeatHz = safeBeat;
@@ -227,11 +235,15 @@ export class EntrainmentEngine {
     this.amLfoGain.gain.setTargetAtTime(targetDepth * 0.5, now, tc);
     this.amBus.gain.setTargetAtTime(1.0 - targetDepth * 0.5, now, tc);
 
+    // Warm high-shelf softens AM sidebands when intensity or beat rate climbs
+    const shelfDb = Math.max(-7.5, Math.min(-1.5, -2.0 - targetDepth * 16 - (safeBeat > 20 ? 1.5 : 0)));
+    this.amWarmShelf.gain.setTargetAtTime(shelfDb, now, tc);
+
     // Stereo binaural pair
     this.leftOsc.frequency.setTargetAtTime(Math.max(55, safeCarrier - safeBeat * 0.5), now, tc);
     this.rightOsc.frequency.setTargetAtTime(safeCarrier + safeBeat * 0.5, now, tc);
     const modeBinBoost = mode === "binaural-only" ? Math.max(0.45, binauralBlend) : binauralBlend;
-    const binauralAmp = binEnabled ? Math.max(0, modeBinBoost) * clampedMix * 0.052 : 0.0001;
+    const binauralAmp = binEnabled ? Math.max(0, modeBinBoost) * clampedMix * 0.046 : 0.0001;
     this.binauralGain.gain.setTargetAtTime(binauralAmp, now, tc);
 
     // Soft rhythmic pulse carrier (isochronic / harmonic)
@@ -239,9 +251,9 @@ export class EntrainmentEngine {
     this.isoHarmonic.frequency.setTargetAtTime(safeCarrier * 1.5, now, tc);
     this.isoHarmGain.gain.setTargetAtTime(harmonicBoost, now, tc);
     this.isoModLfo.frequency.setTargetAtTime(safeBeat, now, tc);
-    const isoScale = neuralLevel === "high" ? 1.18 : neuralLevel === "medium" ? 0.82 : 0.44;
+    const isoScale = neuralLevel === "high" ? 0.92 : neuralLevel === "medium" ? 0.68 : 0.36;
     const effectiveIsoBlend = isoEnabled ? Math.max(0.4, isochronicBlend) : isochronicBlend * 0.6;
-    const isoAmp = Math.max(0, effectiveIsoBlend) * clampedMix * 0.04 * isoScale;
+    const isoAmp = Math.max(0, effectiveIsoBlend) * clampedMix * 0.028 * isoScale;
     this.isoGain.gain.setTargetAtTime(isoAmp, now, tc);
   }
 

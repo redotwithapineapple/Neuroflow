@@ -84,8 +84,8 @@ export function todayKey(date = new Date()): string {
 export function getDefaultLayerTuning(): LayerTuningState {
   return {
     entrainment: { mode: "am-binaural", shape: "sine", carrierHz: 196, manualBeatEnabled: false, manualBeatHz: 16, smoothness: 0.65 },
-    brown: { texture: "velvet", hpfHz: 38, lpfHz: 460, pan: 0 },
-    pinkWhite: { color: "pink", lpfHz: 5400, stereoWidth: 0.75, pan: 0 },
+    brown: { texture: "velvet", hpfHz: 38, lpfHz: 360, pan: 0 },
+    pinkWhite: { color: "pink", lpfHz: 3200, stereoWidth: 0.75, pan: 0 },
     keys: { voice: "felt-piano", scaleOverride: "auto", rootNoteOverride: "auto", decay: 1.0, reverbSend: 0.55, humanize: 0.55 },
     pad: { timbre: "warm-analog", sweepSpeed: 0.85, shimmer: 0.35, reverbSend: 0.65, detuneWidth: 0.55 },
     rain: { style: "soft-drizzle", dropletDensity: 0.55, dropletCrispness: 0.5, stereoSpread: 0.8 },
@@ -263,12 +263,12 @@ export function sanitizeLayerTuning(raw: unknown): LayerTuningState {
     brown: {
       texture: pick(b.texture, ["velvet", "deep-blanket", "cabin-air", "soft-rumble", "warm-waterfall"] as const, def.brown.texture),
       hpfHz: clamp(b.hpfHz, 24, 140, def.brown.hpfHz),
-      lpfHz: clamp(b.lpfHz, 180, 1200, def.brown.lpfHz),
+      lpfHz: clamp(b.lpfHz, 150, 900, def.brown.lpfHz),
       pan: clamp(b.pan, -1, 1, def.brown.pan)
     },
     pinkWhite: {
       color: pick(p.color, ["pink", "white", "blue-soft", "box-fan", "tape-air"] as const, def.pinkWhite.color),
-      lpfHz: clamp(p.lpfHz, 1200, 11000, def.pinkWhite.lpfHz),
+      lpfHz: clamp(p.lpfHz, 1000, 6400, def.pinkWhite.lpfHz),
       stereoWidth: clamp(p.stereoWidth, 0, 1, def.pinkWhite.stereoWidth),
       pan: clamp(p.pan, -1, 1, def.pinkWhite.pan)
     },

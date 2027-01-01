@@ -16,6 +16,7 @@ import {
   X
 } from "lucide-react";
 import { audioEngine } from "../audio/engine";
+import { ROOM_SPACE_DEFAULTS } from "../audio/music";
 import {
   LAYER_ORDER,
   SFX_ORDER,
@@ -131,14 +132,9 @@ function MiniSlider({
   );
 }
 
-const ROOM_SPACES: { id: RoomSpaceId; label: string }[] = [
-  { id: "dry", label: "Dry" },
-  { id: "intimate-study", label: "Intimate Study" },
-  { id: "wooden-cabin", label: "Wooden Cabin" },
-  { id: "warm-hall", label: "Warm Hall" },
-  { id: "glass-conservatory", label: "Glass Conservatory" },
-  { id: "deep-cathedral", label: "Deep Cathedral" }
-];
+const ROOM_SPACES: { id: RoomSpaceId; label: string }[] = (
+  Object.entries(ROOM_SPACE_DEFAULTS) as [RoomSpaceId, { label: string; decaySec: number; mix: number }][]
+).map(([id, def]) => ({ id, label: def.label }));
 
 export function MixerDrawer({
   open,
@@ -335,7 +331,7 @@ export function MixerDrawer({
             </select>
           </label>
           <MiniSlider label="Low-Cut (HPF)" value={t.hpfHz} min={24} max={140} step={2} display={`${Math.round(t.hpfHz)} Hz`} onChange={(v) => patchTuning("brown", { hpfHz: v })} />
-          <MiniSlider label="Tone Cutoff (LPF)" value={t.lpfHz} min={180} max={1200} step={10} display={`${Math.round(t.lpfHz)} Hz`} onChange={(v) => patchTuning("brown", { lpfHz: v })} />
+          <MiniSlider label="Tone Cutoff (LPF)" value={t.lpfHz} min={150} max={900} step={10} display={`${Math.round(t.lpfHz)} Hz`} onChange={(v) => patchTuning("brown", { lpfHz: v })} />
           <MiniSlider label="Stereo Pan" value={t.pan} min={-1} max={1} step={0.05} display={t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.round(-t.pan * 100)}` : `R${Math.round(t.pan * 100)}`} onChange={(v) => patchTuning("brown", { pan: v })} />
         </div>
       );
@@ -355,7 +351,7 @@ export function MixerDrawer({
               <option value="tape-air">Tape Air</option>
             </select>
           </label>
-          <MiniSlider label="Brightness" value={t.lpfHz} min={1200} max={11000} step={100} display={`${(t.lpfHz / 1000).toFixed(1)} kHz`} onChange={(v) => patchTuning("pinkWhite", { lpfHz: v })} />
+          <MiniSlider label="Brightness" value={t.lpfHz} min={1000} max={6400} step={100} display={`${(t.lpfHz / 1000).toFixed(1)} kHz`} onChange={(v) => patchTuning("pinkWhite", { lpfHz: v })} />
           <MiniSlider label="Stereo Width" value={t.stereoWidth} min={0} max={1} step={0.02} display={`${Math.round(t.stereoWidth * 100)}%`} onChange={(v) => patchTuning("pinkWhite", { stereoWidth: v })} />
           <MiniSlider label="Stereo Pan" value={t.pan} min={-1} max={1} step={0.05} display={t.pan === 0 ? "C" : t.pan < 0 ? `L${Math.round(-t.pan * 100)}` : `R${Math.round(t.pan * 100)}`} onChange={(v) => patchTuning("pinkWhite", { pan: v })} />
         </div>
@@ -871,7 +867,13 @@ export function MixerDrawer({
                       key={room.id}
                       type="button"
                       className={`filter-tab${masterRack.roomSpace === room.id ? " active" : ""}`}
-                      onClick={() => onChangeMasterRack({ roomSpace: room.id })}
+                      onClick={() =>
+                        onChangeMasterRack({
+                          roomSpace: room.id,
+                          reverbDecay: ROOM_SPACE_DEFAULTS[room.id].decaySec,
+                          reverbMix: ROOM_SPACE_DEFAULTS[room.id].mix
+                        })
+                      }
                     >
                       {room.label}
                     </button>

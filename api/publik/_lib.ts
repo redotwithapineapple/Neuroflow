@@ -88,9 +88,10 @@ export function readSessionFromReq(req: { headers: Record<string, string | strin
 export function setSessionCookie(res: { setHeader: (k: string, v: string | string[]) => void }, rec: SessionRecord, secret: string): void {
   const token = encryptSession(rec, secret);
   const secure = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+  const sameSite = secure ? "SameSite=None; Secure" : "SameSite=Lax";
   res.setHeader(
     "Set-Cookie",
-    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure ? "; Secure" : ""}`
+    `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; ${sameSite}; Max-Age=2592000`
   );
 }
 
@@ -101,18 +102,24 @@ export function applyCors(
   const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
   const allowedEnv = (process.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
   const isAllowed =
-    origin &&
+    Boolean(origin) &&
     (allowedEnv.includes(origin) ||
+      origin === "null" ||
+      origin.startsWith("file://") ||
       origin === "capacitor://localhost" ||
       origin === "https://localhost" ||
+      origin === "http://localhost" ||
       origin.startsWith("http://localhost:") ||
-      origin.startsWith("http://127.0.0.1:"));
+      origin === "http://127.0.0.1" ||
+      origin.startsWith("http://127.0.0.1:") ||
+      origin === "https://neuroflow-lilac.vercel.app");
 
   if (isAllowed) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Access-Control-Allow-Headers", "content-type, authorization, x-nf-session");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Vary", "Origin");
   }
 }
 

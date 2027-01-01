@@ -236,9 +236,9 @@ export const MIXER_MACROS: MixerMacro[] = [
   {
     id: "pure-focus",
     label: "Pure Focus Noise",
-    description: "Crisp masking wash & rhythmic lift, no melody",
-    mix: { entrainment: 0.72, brown: 0.42, pinkWhite: 0.44, keys: 0, pad: 0.12, rain: 0, ocean: 0, wind: 0.06, hearth: 0, subBass: 0.08 },
-    lpfHz: 8400, binauralBlend: 0.34, isochronicBlend: 0.18, musicDensity: "sparse"
+    description: "Warm masking wash & smooth pulse, no melody",
+    mix: { entrainment: 0.54, brown: 0.24, pinkWhite: 0.12, keys: 0, pad: 0.22, rain: 0, ocean: 0, wind: 0.05, hearth: 0, subBass: 0.08 },
+    lpfHz: 3200, binauralBlend: 0.22, isochronicBlend: 0.06, musicDensity: "sparse"
   },
   {
     id: "rain-heavy",
@@ -258,22 +258,22 @@ export const MIXER_MACROS: MixerMacro[] = [
     id: "airy-minimal",
     label: "Airy Minimal",
     description: "Open sky breeze and light glass resonance",
-    mix: { entrainment: 0.24, brown: 0.04, pinkWhite: 0.2, keys: 0.36, pad: 0.38, rain: 0, ocean: 0.08, wind: 0.32, hearth: 0, subBass: 0.03 },
-    lpfHz: 11200, binauralBlend: 0.18, isochronicBlend: 0, musicDensity: "sparse"
+    mix: { entrainment: 0.24, brown: 0.04, pinkWhite: 0.12, keys: 0.36, pad: 0.38, rain: 0, ocean: 0.08, wind: 0.32, hearth: 0, subBass: 0.03 },
+    lpfHz: 6200, binauralBlend: 0.18, isochronicBlend: 0, musicDensity: "sparse"
   },
   {
     id: "bass-blanket",
     label: "Bass Blanket",
     description: "Deep velvet brown noise & grounded drone",
-    mix: { entrainment: 0.32, brown: 0.7, pinkWhite: 0.06, keys: 0.08, pad: 0.34, rain: 0, ocean: 0.12, wind: 0, hearth: 0, subBass: 0.46 },
-    lpfHz: 3400, binauralBlend: 0.18, isochronicBlend: 0.02, musicDensity: "sparse"
+    mix: { entrainment: 0.32, brown: 0.52, pinkWhite: 0.02, keys: 0.08, pad: 0.34, rain: 0, ocean: 0.12, wind: 0, hearth: 0, subBass: 0.46 },
+    lpfHz: 2400, binauralBlend: 0.18, isochronicBlend: 0.02, musicDensity: "sparse"
   },
   {
     id: "late-study",
     label: "Late Study",
     description: "Balanced midnight piano, soft air & focus pulse",
-    mix: { entrainment: 0.56, brown: 0.18, pinkWhite: 0.16, keys: 0.62, pad: 0.36, rain: 0.22, ocean: 0, wind: 0, hearth: 0.22, subBass: 0.08 },
-    lpfHz: 8800, binauralBlend: 0.24, isochronicBlend: 0.06, musicDensity: "balanced"
+    mix: { entrainment: 0.52, brown: 0.16, pinkWhite: 0.1, keys: 0.62, pad: 0.36, rain: 0.22, ocean: 0, wind: 0, hearth: 0.22, subBass: 0.08 },
+    lpfHz: 6200, binauralBlend: 0.24, isochronicBlend: 0.06, musicDensity: "balanced"
   },
   {
     id: "deep-sleep",

@@ -4,17 +4,17 @@ function createCrackleBuffer(ctx: AudioContext, seconds = 12): AudioBuffer {
   const buffer = ctx.createBuffer(2, len, sr);
   for (let ch = 0; ch < 2; ch++) {
     const data = buffer.getChannelData(ch);
-    let warm = 0;
+    let dust = 0;
     for (let i = 0; i < len; i++) {
-      // Gentle low room/vinyl floor
-      warm = 0.96 * warm + (Math.random() * 2 - 1) * 0.015;
-      let s = warm;
-      // Sparse soft pops
-      if (Math.random() < 0.00048) {
-        const amp = 0.16 + Math.random() * 0.36;
-        s += amp * (Math.random() > 0.3 ? 1 : -1);
-      } else if (Math.random() < 0.0012) {
-        s += (Math.random() * 2 - 1) * 0.08;
+      // Very light warm dust (no heavy rumble)
+      dust = 0.88 * dust + (Math.random() * 2 - 1) * 0.008;
+      let s = dust;
+      // Delicate crisp pops
+      if (Math.random() < 0.00042) {
+        const amp = 0.2 + Math.random() * 0.42;
+        s += amp * (Math.random() > 0.35 ? 1 : -1);
+      } else if (Math.random() < 0.0011) {
+        s += (Math.random() * 2 - 1) * 0.065;
       }
       data[i] = Math.max(-0.85, Math.min(0.85, s));
     }
@@ -52,15 +52,15 @@ export class NatureEngine {
     this.pinkBuffer = pinkBuffer;
     this.whiteBuffer = whiteBuffer;
 
-    // 1. Rain (steady filtered bed + randomized droplets)
+    // 1. Rain: delicate canopy wash (HPF 650 Hz clears all mud!)
     this.rainGain = ctx.createGain();
     this.rainGain.gain.value = 0.0001;
-    const rainLP = ctx.createBiquadFilter();
-    rainLP.type = "lowpass";
-    rainLP.frequency.value = 3400;
     const rainHP = ctx.createBiquadFilter();
     rainHP.type = "highpass";
-    rainHP.frequency.value = 360;
+    rainHP.frequency.value = 650;
+    const rainLP = ctx.createBiquadFilter();
+    rainLP.type = "lowpass";
+    rainLP.frequency.value = 6800;
     const rainSrc = ctx.createBufferSource();
     rainSrc.buffer = this.pinkBuffer;
     rainSrc.loop = true;
@@ -68,48 +68,69 @@ export class NatureEngine {
     rainSrc.start();
     this.sources.push(rainSrc);
 
-    // 2. Ocean Waves (slow LFO-swept surf)
+    // 2. Ocean Waves: slow surf body + gentle foam shimmer at crests
     this.oceanGain = ctx.createGain();
     this.oceanGain.gain.value = 0.0001;
+
+    const oceanHP = ctx.createBiquadFilter();
+    oceanHP.type = "highpass";
+    oceanHP.frequency.value = 120;
     const oceanFilter = ctx.createBiquadFilter();
     oceanFilter.type = "lowpass";
-    oceanFilter.frequency.value = 520;
-    oceanFilter.Q.value = 0.9;
+    oceanFilter.frequency.value = 620;
+    oceanFilter.Q.value = 0.72;
     const oceanSwell = ctx.createGain();
     oceanSwell.gain.value = 0.62;
 
-    const oceanLfo1 = ctx.createOscillator();
-    oceanLfo1.type = "sine";
-    oceanLfo1.frequency.value = 0.085;
-    const oLfo1Gain = ctx.createGain();
-    oLfo1Gain.gain.value = 0.34;
+    const oceanFoamHP = ctx.createBiquadFilter();
+    oceanFoamHP.type = "highpass";
+    oceanFoamHP.frequency.value = 2400;
+    const oceanFoamLP = ctx.createBiquadFilter();
+    oceanFoamLP.type = "lowpass";
+    oceanFoamLP.frequency.value = 7200;
+    const oceanFoamGain = ctx.createGain();
+    oceanFoamGain.gain.value = 0.22;
+
+    const oceanLfo = ctx.createOscillator();
+    oceanLfo.type = "sine";
+    oceanLfo.frequency.value = 0.082;
+    const oLfoGain = ctx.createGain();
+    oLfoGain.gain.value = 0.34;
     const oFilterLfo = ctx.createGain();
-    oFilterLfo.gain.value = 420;
-    oceanLfo1.connect(oLfo1Gain).connect(oceanSwell.gain);
-    oceanLfo1.connect(oFilterLfo).connect(oceanFilter.frequency);
-    oceanLfo1.start();
-    this.lfos.push(oceanLfo1);
+    oFilterLfo.gain.value = 540;
+    const oFoamLfo = ctx.createGain();
+    oFoamLfo.gain.value = 0.2;
+    oceanLfo.connect(oLfoGain).connect(oceanSwell.gain);
+    oceanLfo.connect(oFilterLfo).connect(oceanFilter.frequency);
+    oceanLfo.connect(oFoamLfo).connect(oceanFoamGain.gain);
+    oceanLfo.start();
+    this.lfos.push(oceanLfo);
 
     const oceanSrc = ctx.createBufferSource();
     oceanSrc.buffer = this.pinkBuffer;
     oceanSrc.loop = true;
-    oceanSrc.connect(oceanFilter).connect(oceanSwell).connect(this.oceanGain).connect(destination);
+    oceanSrc.connect(oceanHP).connect(oceanFilter).connect(oceanSwell).connect(this.oceanGain);
+    oceanSrc.connect(oceanFoamHP).connect(oceanFoamLP).connect(oceanFoamGain).connect(this.oceanGain);
+    this.oceanGain.connect(destination);
     oceanSrc.start();
     this.sources.push(oceanSrc);
 
-    // 3. Wind & Forest (drifting bandpass breeze + airy rustle)
+    // 3. Wind & Trees: light airy bandpass breeze (HPF 240 Hz)
     this.windGain = ctx.createGain();
     this.windGain.gain.value = 0.0001;
+    const windHP = ctx.createBiquadFilter();
+    windHP.type = "highpass";
+    windHP.frequency.value = 240;
     const windBP = ctx.createBiquadFilter();
     windBP.type = "bandpass";
-    windBP.frequency.value = 540;
-    windBP.Q.value = 1.65;
+    windBP.frequency.value = 680;
+    windBP.Q.value = 1.45;
 
     const windLfo = ctx.createOscillator();
     windLfo.type = "sine";
-    windLfo.frequency.value = 0.11;
+    windLfo.frequency.value = 0.1;
     const windLfoGain = ctx.createGain();
-    windLfoGain.gain.value = 260;
+    windLfoGain.gain.value = 280;
     windLfo.connect(windLfoGain).connect(windBP.frequency);
     windLfo.start();
     this.lfos.push(windLfo);
@@ -117,24 +138,23 @@ export class NatureEngine {
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = this.pinkBuffer;
     windSrc.loop = true;
-    windSrc.connect(windBP).connect(this.windGain).connect(destination);
+    windSrc.connect(windHP).connect(windBP).connect(this.windGain).connect(destination);
     windSrc.start();
     this.sources.push(windSrc);
 
-    // 4. Hearth & Warm Vinyl (low ember rumble + sparse crackle)
+    // 4. Hearth & Vinyl: crisp delicate crackle + subtle warm ember bed
     this.hearthGain = ctx.createGain();
     this.hearthGain.gain.value = 0.0001;
-    const crackleBuf = createCrackleBuffer(ctx, 12);
     const crackleSrc = ctx.createBufferSource();
-    crackleSrc.buffer = crackleBuf;
+    crackleSrc.buffer = createCrackleBuffer(ctx, 12);
     crackleSrc.loop = true;
 
     const crackleHP = ctx.createBiquadFilter();
     crackleHP.type = "highpass";
-    crackleHP.frequency.value = 180;
+    crackleHP.frequency.value = 340;
     const crackleLP = ctx.createBiquadFilter();
     crackleLP.type = "lowpass";
-    crackleLP.frequency.value = 4600;
+    crackleLP.frequency.value = 6200;
 
     crackleSrc.connect(crackleHP).connect(crackleLP).connect(this.hearthGain).connect(destination);
     crackleSrc.start();
@@ -143,11 +163,8 @@ export class NatureEngine {
 
   setActive(active: boolean): void {
     this.active = active;
-    if (active) {
-      this.startTimers();
-    } else {
-      this.stopTimers();
-    }
+    if (active) this.startTimers();
+    else this.stopTimers();
   }
 
   setLevels(
@@ -156,38 +173,38 @@ export class NatureEngine {
     wind: number,
     hearth: number,
     thunderChance: number,
-    rampSec = 0.45
+    rampSec = 0.85
   ): void {
     const now = this.ctx.currentTime;
-    const tc = Math.max(0.03, rampSec / 3);
+    const tc = Math.max(0.04, rampSec / 3);
     this.rainLevel = Math.max(0, rain);
     this.thunderChance = Math.max(0, Math.min(1, thunderChance));
 
-    this.rainGain.gain.setTargetAtTime(this.rainLevel * 0.34, now, tc);
-    this.oceanGain.gain.setTargetAtTime(Math.max(0, ocean) * 0.42, now, tc);
-    this.windGain.gain.setTargetAtTime(Math.max(0, wind) * 0.32, now, tc);
-    this.hearthGain.gain.setTargetAtTime(Math.max(0, hearth) * 0.56, now, tc);
+    this.rainGain.gain.setTargetAtTime(this.rainLevel * 0.19, now, tc);
+    this.oceanGain.gain.setTargetAtTime(Math.max(0, ocean) * 0.26, now, tc);
+    this.windGain.gain.setTargetAtTime(Math.max(0, wind) * 0.16, now, tc);
+    this.hearthGain.gain.setTargetAtTime(Math.max(0, hearth) * 0.28, now, tc);
   }
 
   private spawnDroplet(): void {
-    if (!this.active || this.rainLevel < 0.08) return;
+    if (!this.active || this.rainLevel < 0.06) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this.whiteBuffer;
 
     const bp = this.ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.value = 1800 + Math.random() * 2400;
-    bp.Q.value = 4.2;
+    bp.frequency.value = 1400 + Math.random() * 3400;
+    bp.Q.value = 3.6 + Math.random() * 2.2;
 
     const pan = this.ctx.createStereoPanner();
-    pan.pan.value = (Math.random() * 2 - 1) * 0.78;
+    pan.pan.value = (Math.random() * 2 - 1) * 0.82;
 
     const g = this.ctx.createGain();
-    const peak = 0.018 + Math.random() * 0.038 * this.rainLevel;
+    const peak = 0.02 + Math.random() * 0.042 * this.rainLevel;
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(peak, now + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    g.gain.linearRampToValueAtTime(peak, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.045 + Math.random() * 0.03);
 
     src.connect(bp).connect(g).connect(pan).connect(this.destination);
     src.onended = () => {
@@ -201,26 +218,26 @@ export class NatureEngine {
       }
     };
     const offset = Math.random() * Math.max(0.5, this.whiteBuffer.duration - 0.1);
-    src.start(now, offset, 0.06);
+    src.start(now, offset, 0.08);
   }
 
   private spawnDistantThunder(): void {
-    if (!this.active || this.thunderChance <= 0.02 || this.rainLevel < 0.1) return;
-    if (Math.random() > this.thunderChance * 0.55) return;
+    if (!this.active || this.thunderChance <= 0.02 || this.rainLevel < 0.08) return;
+    if (Math.random() > this.thunderChance * 0.5) return;
 
     const now = this.ctx.currentTime;
-    const dur = 5.2 + Math.random() * 3.8;
+    const dur = 5.4 + Math.random() * 3.2;
     const src = this.ctx.createBufferSource();
     src.buffer = this.pinkBuffer;
 
     const lp = this.ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.setValueAtTime(115, now);
-    lp.frequency.linearRampToValueAtTime(75, now + dur);
+    lp.frequency.setValueAtTime(110, now);
+    lp.frequency.linearRampToValueAtTime(70, now + dur);
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.18 * this.rainLevel, now + 0.9);
+    g.gain.linearRampToValueAtTime(0.14 * this.rainLevel, now + 0.9);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     const pan = this.ctx.createStereoPanner();
@@ -243,13 +260,13 @@ export class NatureEngine {
   private startTimers(): void {
     if (this.dropletTimer === null) {
       this.dropletTimer = window.setInterval(() => {
-        if (Math.random() < 0.72) this.spawnDroplet();
-      }, 280);
+        if (Math.random() < 0.78) this.spawnDroplet();
+      }, 210);
     }
     if (this.thunderTimer === null) {
       this.thunderTimer = window.setInterval(() => {
         this.spawnDistantThunder();
-      }, 17000);
+      }, 19000);
     }
   }
 

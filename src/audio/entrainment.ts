@@ -1,15 +1,17 @@
 import type { NeuralEffectLevel } from "./types";
 
+// Musical sinusoidal AM modulation depths (never harsh choppy gating)
 const NEURAL_AM_DEPTH: Record<NeuralEffectLevel, number> = {
-  low: 0.08,
-  medium: 0.18,
-  high: 0.32
+  low: 0.06,
+  medium: 0.14,
+  high: 0.26
 };
 
 export interface EntrainmentMetrics {
   targetHz: number;
   amDepthPct: number;
   phase: number;
+  amEnvelope: number;
 }
 
 export class EntrainmentEngine {
@@ -19,13 +21,13 @@ export class EntrainmentEngine {
   private amLfo: OscillatorNode;
   private amLfoGain: GainNode;
 
-  // Binaural stereo pair
+  // Optional gentle stereo binaural pair
   private leftOsc: OscillatorNode;
   private rightOsc: OscillatorNode;
   private binauralGain: GainNode;
   private binauralFilter: BiquadFilterNode;
 
-  // Isochronic pulse
+  // Softened rhythmic pulse blend
   private isoCarrier: OscillatorNode;
   private isoModLfo: OscillatorNode;
   private isoModDepth: GainNode;
@@ -33,14 +35,14 @@ export class EntrainmentEngine {
   private isoGain: GainNode;
 
   private currentBeatHz = 16;
-  private currentDepth = 0.12;
+  private currentDepth = 0.09;
   private startTime: number;
 
   constructor(ctx: AudioContext, destination: AudioNode) {
     this.ctx = ctx;
     this.startTime = ctx.currentTime;
 
-    // 1. True Amplitude Modulation (AM) bus — works on speakers without headphones
+    // 1. Musical AM bus (works on speakers & tablets without headphones)
     this.amInput = ctx.createGain();
     this.amInput.gain.value = 1.0;
 
@@ -60,11 +62,11 @@ export class EntrainmentEngine {
     this.amBus.connect(destination);
     this.amLfo.start();
 
-    // 2. Blendable Stereo Binaural Beats
+    // 2. Subtle stereo binaural beats (softly low-passed so never piercing)
     this.binauralFilter = ctx.createBiquadFilter();
     this.binauralFilter.type = "lowpass";
-    this.binauralFilter.frequency.value = 540;
-    this.binauralFilter.Q.value = 0.6;
+    this.binauralFilter.frequency.value = 420;
+    this.binauralFilter.Q.value = 0.55;
 
     this.binauralGain = ctx.createGain();
     this.binauralGain.gain.value = 0.0001;
@@ -76,11 +78,11 @@ export class EntrainmentEngine {
 
     this.leftOsc = ctx.createOscillator();
     this.leftOsc.type = "sine";
-    this.leftOsc.frequency.value = 196 - 8;
+    this.leftOsc.frequency.value = 188;
 
     this.rightOsc = ctx.createOscillator();
     this.rightOsc.type = "sine";
-    this.rightOsc.frequency.value = 196 + 8;
+    this.rightOsc.frequency.value = 204;
 
     this.leftOsc.connect(leftPan).connect(this.binauralFilter);
     this.rightOsc.connect(rightPan).connect(this.binauralFilter);
@@ -88,7 +90,7 @@ export class EntrainmentEngine {
     this.leftOsc.start();
     this.rightOsc.start();
 
-    // 3. Optional Isochronic Pulses (softened rhythmic sine pulse)
+    // 3. Soft rhythmic pulse carrier (isochronic-inspired, rounded sine)
     this.isoCarrier = ctx.createOscillator();
     this.isoCarrier.type = "sine";
     this.isoCarrier.frequency.value = 196;
@@ -101,14 +103,14 @@ export class EntrainmentEngine {
     this.isoModLfo.frequency.value = 16;
 
     this.isoModDepth = ctx.createGain();
-    this.isoModDepth.gain.value = 0.45;
+    this.isoModDepth.gain.value = 0.36;
 
     this.isoGain = ctx.createGain();
     this.isoGain.gain.value = 0.0001;
 
     const isoFilter = ctx.createBiquadFilter();
     isoFilter.type = "lowpass";
-    isoFilter.frequency.value = 480;
+    isoFilter.frequency.value = 380;
 
     this.isoModLfo.connect(this.isoModDepth).connect(this.isoGate.gain);
     this.isoCarrier.connect(this.isoGate).connect(isoFilter).connect(this.isoGain).connect(destination);
@@ -123,51 +125,51 @@ export class EntrainmentEngine {
     entrainmentMix: number,
     binauralBlend: number,
     isochronicBlend: number,
-    rampSec = 0.5
+    amDepthScale = 1,
+    rampSec = 0.8
   ): void {
     const now = this.ctx.currentTime;
-    const tc = Math.max(0.03, rampSec / 3);
+    const tc = Math.max(0.04, rampSec / 3);
     const safeBeat = Math.min(44, Math.max(0.5, beatHz));
-    const safeCarrier = Math.min(360, Math.max(72, carrierHz));
+    const safeCarrier = Math.min(340, Math.max(88, carrierHz));
     const clampedMix = Math.min(1, Math.max(0, entrainmentMix));
+    const scale = Math.min(1.3, Math.max(0.4, amDepthScale));
 
-    const maxDepth = NEURAL_AM_DEPTH[neuralLevel];
-    const targetDepth = maxDepth * clampedMix;
+    const maxDepth = NEURAL_AM_DEPTH[neuralLevel] * scale;
+    const targetDepth = Math.min(0.32, maxDepth * clampedMix);
     this.currentBeatHz = safeBeat;
     this.currentDepth = targetDepth;
 
-    // Gentle acoustic modulation depth stays musical & pop-free
     this.amLfo.frequency.setTargetAtTime(safeBeat, now, tc);
     this.amLfoGain.gain.setTargetAtTime(targetDepth * 0.5, now, tc);
     this.amBus.gain.setTargetAtTime(1.0 - targetDepth * 0.5, now, tc);
 
-    // Binaural frequency pair
-    this.leftOsc.frequency.setTargetAtTime(Math.max(40, safeCarrier - safeBeat * 0.5), now, tc);
+    this.leftOsc.frequency.setTargetAtTime(Math.max(55, safeCarrier - safeBeat * 0.5), now, tc);
     this.rightOsc.frequency.setTargetAtTime(safeCarrier + safeBeat * 0.5, now, tc);
-    const binauralAmp = Math.max(0, binauralBlend) * clampedMix * 0.085;
+    const binauralAmp = Math.max(0, binauralBlend) * clampedMix * 0.048;
     this.binauralGain.gain.setTargetAtTime(binauralAmp, now, tc);
 
-    // Isochronic pulse blend (softened level so it never fatigues)
     this.isoCarrier.frequency.setTargetAtTime(safeCarrier, now, tc);
     this.isoModLfo.frequency.setTargetAtTime(safeBeat, now, tc);
-    const isoScale = neuralLevel === "high" ? 1.15 : neuralLevel === "medium" ? 0.8 : 0.45;
-    const isoAmp = Math.max(0, isochronicBlend) * clampedMix * 0.055 * isoScale;
+    const isoScale = neuralLevel === "high" ? 1.15 : neuralLevel === "medium" ? 0.78 : 0.4;
+    const isoAmp = Math.max(0, isochronicBlend) * clampedMix * 0.036 * isoScale;
     this.isoGain.gain.setTargetAtTime(isoAmp, now, tc);
   }
 
   getMetrics(): EntrainmentMetrics {
     const elapsed = this.ctx.currentTime - this.startTime;
     const phase = (elapsed * this.currentBeatHz) % 1;
+    const amEnvelope = 1 - this.currentDepth * 0.5 + Math.sin(phase * Math.PI * 2) * (this.currentDepth * 0.5);
     return {
       targetHz: this.currentBeatHz,
       amDepthPct: Math.round(this.currentDepth * 100),
-      phase
+      phase,
+      amEnvelope
     };
   }
 
   dispose(): void {
-    const oscs = [this.amLfo, this.leftOsc, this.rightOsc, this.isoCarrier, this.isoModLfo];
-    for (const o of oscs) {
+    for (const o of [this.amLfo, this.leftOsc, this.rightOsc, this.isoCarrier, this.isoModLfo]) {
       try {
         o.stop();
         o.disconnect();

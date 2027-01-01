@@ -7,7 +7,7 @@ import { createSpatialChannel, type SpatialChannel } from "./spatial";
 import { UiSoundEngine } from "./uiSounds";
 import type { AnalyzerSnapshot, EngineParams, LayerKey, MixLevels } from "./types";
 
-function makeSoftClipCurve(drive = 1.35): Float32Array<ArrayBuffer> {
+function makeSoftClipCurve(drive = 1.15): Float32Array<ArrayBuffer> {
   const samples = 1024;
   const curve = new Float32Array(new ArrayBuffer(samples * 4));
   const norm = Math.tanh(drive);
@@ -44,6 +44,8 @@ export class NeuroAudioEngine {
   private masterLPF: BiquadFilterNode | null = null;
   private masterHPF: BiquadFilterNode | null = null;
   private warmShelf: BiquadFilterNode | null = null;
+  private mudDip: BiquadFilterNode | null = null;
+  private airShelf: BiquadFilterNode | null = null;
 
   private noise: NoiseEngine | null = null;
   private entrainment: EntrainmentEngine | null = null;
@@ -58,6 +60,7 @@ export class NeuroAudioEngine {
   private initialized = false;
   private playing = false;
   private lastParams: EngineParams | null = null;
+  private lastEffectiveMix: MixLevels | undefined = undefined;
   private wakeLock: WakeLockSentinelLike | null = null;
 
   private ensureContext(): AudioContext {
@@ -77,35 +80,55 @@ export class NeuroAudioEngine {
     if (this.initialized) return;
     const ctx = this.ensureContext();
 
-    // Master chain: masterBus -> warmShelf -> masterHPF -> masterLPF -> softClipper -> compressor -> masterGain -> analyser -> destination
+    // Master mastering chain:
+    // masterBus -> warmShelf (190 Hz) -> mudDip (340 Hz, -2.2 dB) -> airShelf (8.2 kHz, +1.0 dB)
+    // -> masterHPF (26 Hz) -> masterLPF -> softClipper -> compressor -> limiter -> masterGain -> analyser -> destination
     const masterBus = ctx.createGain();
     masterBus.gain.value = 1.0;
 
     this.warmShelf = ctx.createBiquadFilter();
     this.warmShelf.type = "lowshelf";
     this.warmShelf.frequency.value = 190;
-    this.warmShelf.gain.value = 1.5;
+    this.warmShelf.gain.value = 1.0;
+
+    this.mudDip = ctx.createBiquadFilter();
+    this.mudDip.type = "peaking";
+    this.mudDip.frequency.value = 340;
+    this.mudDip.Q.value = 1.1;
+    this.mudDip.gain.value = -2.2;
+
+    this.airShelf = ctx.createBiquadFilter();
+    this.airShelf.type = "highshelf";
+    this.airShelf.frequency.value = 8200;
+    this.airShelf.gain.value = 1.0;
 
     this.masterHPF = ctx.createBiquadFilter();
     this.masterHPF.type = "highpass";
-    this.masterHPF.frequency.value = 28;
+    this.masterHPF.frequency.value = 26;
     this.masterHPF.Q.value = 0.707;
 
     this.masterLPF = ctx.createBiquadFilter();
     this.masterLPF.type = "lowpass";
-    this.masterLPF.frequency.value = 8200;
-    this.masterLPF.Q.value = 0.65;
+    this.masterLPF.frequency.value = 11000;
+    this.masterLPF.Q.value = 0.55;
 
     const softClipper = ctx.createWaveShaper();
-    softClipper.curve = makeSoftClipCurve(1.3);
+    softClipper.curve = makeSoftClipCurve(1.15);
     softClipper.oversample = "2x";
 
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -12;
-    compressor.knee.value = 18;
-    compressor.ratio.value = 4.0;
-    compressor.attack.value = 0.015;
-    compressor.release.value = 0.18;
+    compressor.threshold.value = -14;
+    compressor.knee.value = 20;
+    compressor.ratio.value = 2.6;
+    compressor.attack.value = 0.02;
+    compressor.release.value = 0.25;
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -1.5;
+    limiter.knee.value = 2;
+    limiter.ratio.value = 16;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.08;
 
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = 0.0001;
@@ -114,24 +137,28 @@ export class NeuroAudioEngine {
 
     masterBus
       .connect(this.warmShelf)
+      .connect(this.mudDip)
+      .connect(this.airShelf)
       .connect(this.masterHPF)
       .connect(this.masterLPF)
       .connect(softClipper)
       .connect(compressor)
+      .connect(limiter)
       .connect(this.masterGain)
       .connect(this.analyzer.node)
       .connect(ctx.destination);
 
-    // Entrainment AM bus sits in front of masterBus so speakers feel rhythmic entrainment
+    // Entrainment AM bus modulates music pads & noise stems cleanly
     this.entrainment = new EntrainmentEngine(ctx, masterBus);
 
     // Smooth orbital spatial channels
-    this.musicSpatial = createSpatialChannel(ctx, this.entrainment.amInput, 0.055, 0.56, 0);
-    this.natureSpatial = createSpatialChannel(ctx, masterBus, 0.085, 0.64, 1.8);
+    this.musicSpatial = createSpatialChannel(ctx, this.entrainment.amInput, 0.052, 0.52, 0);
+    this.natureSpatial = createSpatialChannel(ctx, masterBus, 0.08, 0.62, 1.8);
 
-    // Procedural noise, music, and nature subsystems
     this.noise = new NoiseEngine(ctx, this.entrainment.amInput);
-    this.music = new MusicEngine(ctx, this.musicSpatial.input);
+    this.music = new MusicEngine(ctx, this.musicSpatial.input, (intensity) => {
+      this.analyzer?.recordNotePulse(intensity);
+    });
     this.nature = new NatureEngine(
       ctx,
       this.natureSpatial.input,
@@ -141,61 +168,64 @@ export class NeuroAudioEngine {
 
     this.initialized = true;
     if (this.lastParams) {
-      this.applyParams(this.lastParams, 0.08);
+      this.applyParams(this.lastParams, 0.12);
     }
   }
 
   async play(params: EngineParams): Promise<void> {
     this.lastParams = params;
-    this.ui.enabled = params.uiSounds;
+    this.syncUiConfig(params);
     this.initGraph();
     const ctx = this.ensureContext();
     if (ctx.state === "suspended") {
       try {
         await ctx.resume();
       } catch {
-        // Ignore if autoplay blocked
+        // Autoplay policy guard
       }
     }
     this.playing = true;
-    this.applyParams(params, 0.15);
+    this.applyParams(params, 0.25);
     this.music?.setActive(true);
     this.nature?.setActive(true);
 
-    // Smooth 1.4s fade-in with zero pops/clicks
     if (this.masterGain) {
       const target = params.muted ? 0.0001 : Math.max(0.0001, params.masterVolume);
+      const fadeIn = Math.max(0.4, Math.min(2.2, params.fadeSpeedSec || 1.2));
       const now = ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
-      this.masterGain.gain.linearRampToValueAtTime(target, now + 1.4);
+      this.masterGain.gain.linearRampToValueAtTime(target, now + fadeIn);
     }
     this.ui.chime(ctx, "start");
   }
 
-  pause(): void {
+  pause(fadeOutSec = 0.9): void {
     this.playing = false;
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    // Smooth 1.0s fade-out
+    const dur = Math.max(0.35, Math.min(2.0, fadeOutSec));
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
-    this.masterGain.gain.linearRampToValueAtTime(0.0001, now + 1.0);
+    this.masterGain.gain.linearRampToValueAtTime(0.0001, now + dur);
     window.setTimeout(() => {
       if (!this.playing) {
         this.music?.setActive(false);
         this.nature?.setActive(false);
       }
-    }, 1050);
+    }, Math.ceil(dur * 1000) + 60);
   }
 
-  applyParams(params: EngineParams, rampSec = 0.45): void {
-    this.lastParams = params;
+  private syncUiConfig(params: EngineParams): void {
     this.ui.enabled = params.uiSounds;
-    if (!this.initialized || !this.ctx) return;
+    this.ui.pack = params.uiSoundPack;
+    this.ui.volume = params.uiTickVolume;
+    this.ui.chimeVoice = params.chimeVoice;
+  }
 
-    const now = this.ctx.currentTime;
-    const tc = Math.max(0.03, rampSec / 3);
+  applyParams(params: EngineParams, rampSec = 0.85): void {
+    this.lastParams = params;
+    this.syncUiConfig(params);
 
     const eff: MixLevels = {
       entrainment: effectiveLayerLevel("entrainment", params),
@@ -209,6 +239,12 @@ export class NeuroAudioEngine {
       hearth: effectiveLayerLevel("hearth", params),
       subBass: effectiveLayerLevel("subBass", params)
     };
+    this.lastEffectiveMix = eff;
+
+    if (!this.initialized || !this.ctx) return;
+
+    const now = this.ctx.currentTime;
+    const tc = Math.max(0.03, rampSec / 3);
 
     this.noise?.setLevels(eff.brown, eff.pinkWhite, rampSec);
     this.noise?.setSpectralFilters(params.lpfHz, params.hpfHz, params.warmthBias, rampSec);
@@ -220,12 +256,15 @@ export class NeuroAudioEngine {
       eff.entrainment,
       params.binauralBlend,
       params.isochronicBlend,
+      params.amDepthScale,
       rampSec
     );
 
     this.music?.setLevels(eff.keys, eff.pad, eff.subBass, rampSec);
     this.music?.setMusicalParams(
       params.scale,
+      params.rootHz,
+      params.noteCadenceMs,
       params.musicDensity,
       params.bowlMode,
       params.reverbSize,
@@ -242,25 +281,25 @@ export class NeuroAudioEngine {
       rampSec
     );
 
-    this.musicSpatial?.setEnabled(params.spatialDrift, 0.8);
-    this.natureSpatial?.setEnabled(params.spatialDrift, 0.8);
+    this.musicSpatial?.setEnabled(params.spatialDrift, Math.max(0.5, rampSec));
+    this.natureSpatial?.setEnabled(params.spatialDrift, Math.max(0.5, rampSec));
 
-    const warmthDb = 1.4 + params.warmthBias * 3.0;
+    const warmthDb = Math.max(-1.0, Math.min(1.5, 0.9 + params.warmthBias * 0.6));
     this.warmShelf?.gain.setTargetAtTime(warmthDb, now, tc);
     this.masterLPF?.frequency.setTargetAtTime(
-      Math.min(18000, Math.max(260, params.lpfHz)),
+      Math.min(16000, Math.max(900, params.lpfHz)),
       now,
       tc
     );
     this.masterHPF?.frequency.setTargetAtTime(
-      Math.min(180, Math.max(20, params.hpfHz)),
+      Math.min(120, Math.max(22, params.hpfHz * 0.75)),
       now,
       tc
     );
 
     if (this.playing && this.masterGain) {
       const target = params.muted ? 0.0001 : Math.max(0.0001, params.masterVolume);
-      this.masterGain.gain.setTargetAtTime(target, now, 0.06);
+      this.masterGain.gain.setTargetAtTime(target, now, 0.07);
     }
   }
 
@@ -280,14 +319,20 @@ export class NeuroAudioEngine {
     this.ui.breathCue(this.ctx, kind);
   }
 
+  triggerVisualPulse(intensity = 0.75): void {
+    this.analyzer?.recordNotePulse(intensity);
+  }
+
   getAnalyzerSnapshot(): AnalyzerSnapshot | null {
     if (!this.analyzer || !this.entrainment) return null;
     const metrics = this.entrainment.getMetrics();
-    return this.analyzer.sample(metrics.targetHz, metrics.amDepthPct, this.playing);
-  }
-
-  getEntrainmentPhase(): number {
-    return this.entrainment?.getMetrics().phase ?? 0;
+    return this.analyzer.sample(
+      metrics.targetHz,
+      metrics.amDepthPct,
+      metrics.amEnvelope,
+      this.playing,
+      this.lastEffectiveMix
+    );
   }
 
   updateMediaSession(
@@ -317,7 +362,7 @@ export class NeuroAudioEngine {
       ms.setActionHandler("previoustrack", handlers.onPrevWorld);
       ms.setActionHandler("nexttrack", handlers.onNextWorld);
     } catch {
-      // Gracefully skip unsupported MediaSession actions
+      // Gracefully ignore unsupported MediaSession APIs
     }
   }
 
@@ -335,7 +380,7 @@ export class NeuroAudioEngine {
         this.wakeLock = null;
       }
     } catch {
-      // Ignore permission or visibility errors
+      // Ignore permission errors
     }
   }
 

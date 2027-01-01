@@ -1,31 +1,48 @@
 :root {
-  --bg-base: #070914;
-  --bg-base-rgb: 7, 9, 20;
-  --surface-tint: #10162c;
-  --surface-rgb: 16, 22, 44;
+  /* Full 12-slot ThemeLightingRig CSS token system (dynamically painted from App.tsx) */
+  --bg-base: #070713;
+  --bg-base-rgb: 7, 7, 19;
+  --glass-tint: #15142d;
+  --glass-tint-rgb: 21, 20, 45;
+  --surface-tint: #15142d;
+  --surface-rgb: 21, 20, 45;
+
+  --orb-core: #c4b5fd;
+  --orb-core-rgb: 196, 181, 253;
+  --orb-mid: #6366f1;
+  --orb-mid-rgb: 99, 102, 241;
+  --orb-edge: #a855f7;
+  --orb-edge-rgb: 168, 85, 247;
+  --rim-glow: #818cf8;
+  --rim-glow-rgb: 129, 140, 248;
+  --text-glow: #a5b4fc;
+  --text-glow-rgb: 165, 180, 252;
+
+  /* Derived accents for drawers & legacy modals (always unified with active rig) */
+  --accent: #6366f1;
+  --accent-rgb: 99, 102, 241;
+  --accent-2: #c4b5fd;
+  --accent-2-rgb: 196, 181, 253;
+  --accent-soft: rgba(var(--accent-rgb), 0.28);
+  --accent-strong: rgba(var(--accent-rgb), 0.52);
+  --accent-border: rgba(var(--rim-glow-rgb), 0.65);
+  --accent-glow: rgba(var(--rim-glow-rgb), 0.45);
+
+  --bloom-mult: 1;
+  --wash-mult: 1;
+  --vibrancy-bg-tint: 0.36;
+
   --glass-opacity: 0.68;
   --glass-blur: 22px;
-  --glass-bg: rgba(var(--surface-rgb), var(--glass-opacity));
-  --glass-bg-strong: rgba(var(--surface-rgb), 0.86);
-  --glass-border: rgba(var(--accent-rgb), 0.24);
-  --glass-border-strong: rgba(var(--accent-2-rgb), 0.36);
-  --glass-specular: rgba(255, 255, 255, 0.2);
-  --text-primary: #f8fafc;
-  --text-secondary: rgba(241, 245, 249, 0.82);
-  --text-muted: rgba(203, 213, 225, 0.68);
+  --glass-bg: rgba(var(--glass-tint-rgb), var(--glass-opacity));
+  --glass-bg-strong: rgba(var(--glass-tint-rgb), 0.86);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-border-strong: rgba(var(--rim-glow-rgb), 0.42);
+  --glass-specular: rgba(255, 255, 255, 0.16);
 
-  /* Live interpolated theme & pillar accent tokens */
-  --accent: #6366f1;
-  --accent-2: #38bdf8;
-  --orb-core: #818cf8;
-  --accent-rgb: 99, 102, 241;
-  --accent-2-rgb: 56, 189, 248;
-  --orb-core-rgb: 129, 140, 248;
-  --accent-soft: rgba(var(--accent-rgb), 0.32);
-  --accent-strong: rgba(var(--accent-rgb), 0.56);
-  --accent-border: rgba(var(--accent-2-rgb), 0.62);
-  --accent-glow: rgba(var(--accent-2-rgb), 0.58);
-  --vibrancy-bg-tint: 0.3;
+  --text-primary: rgba(255, 253, 250, 0.98);
+  --text-secondary: rgba(255, 250, 244, 0.74);
+  --text-muted: rgba(255, 248, 242, 0.54);
 
   --radius-sm: 10px;
   --radius-md: 14px;
@@ -39,8 +56,8 @@
   --font-active: var(--font-sans);
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-theme: 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-glass: 0 24px 64px rgba(0, 0, 0, 0.5), inset 0 1px 0 var(--glass-specular);
-  --shadow-dock: 0 24px 58px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --ease-theme: 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-glass: 0 24px 64px rgba(0, 0, 0, 0.52), inset 0 1px 0 var(--glass-specular);
+  --shadow-dock: 0 20px 54px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --drawer-w: 580px;
 }

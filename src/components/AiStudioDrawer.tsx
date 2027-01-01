@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Check, Eye, EyeOff, Image as ImageIcon, KeyRound, Loader2, Sparkles, Trash2, Undo2, Wand2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Eye, EyeOff, Image as ImageIcon, KeyRound, Loader2, Sparkles, Trash2, Undo2, Upload, Wand2, X } from "lucide-react";
 import type {
   AiJourney,
+  BackdropOverlayStrength,
   ByokConfig,
   ByokProviderPreset,
   FocusPlanState,
@@ -38,6 +39,7 @@ interface AiStudioDrawerProps {
   backdropUrl: string | null;
   backdropDim: number;
   backdropBlur: number;
+  backdropOverlayStrength: BackdropOverlayStrength;
   useCustomBackdrop: boolean;
   onClose: () => void;
   onOpenPublik: (paywall?: Publik402Payload) => void;
@@ -49,8 +51,9 @@ interface AiStudioDrawerProps {
   onStartJourney: (journey: AiJourney) => void;
   onLaunchFocusPlan: (plan: FocusPlanState, pillar: PillarId, worldId: string, mixPatch: Partial<MixLevels>) => void;
   onSaveBackdrop: (dataUrl: string) => void;
+  onUploadBackdropFile: (file: File) => void;
   onClearBackdrop: () => void;
-  onUpdateBackdropStyle: (dim: number, blur: number, enabled: boolean) => void;
+  onUpdateBackdropStyle: (dim: number, blur: number, enabled: boolean, overlayStrength?: BackdropOverlayStrength) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -101,6 +104,7 @@ export function AiStudioDrawer({
   backdropUrl,
   backdropDim,
   backdropBlur,
+  backdropOverlayStrength,
   useCustomBackdrop,
   onClose,
   onOpenPublik,
@@ -112,10 +116,12 @@ export function AiStudioDrawer({
   onStartJourney,
   onLaunchFocusPlan,
   onSaveBackdrop,
+  onUploadBackdropFile,
   onClearBackdrop,
   onUpdateBackdropStyle,
   onNotify
 }: AiStudioDrawerProps) {
+  const wallpaperInputRef = useRef<HTMLInputElement | null>(null);
   const [tab, setTab] = useState<AiTab>("mood");
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -575,20 +581,41 @@ export function AiStudioDrawer({
                 </span>
               </button>
               {tab === "art" && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    const url = generateProceduralBackdrop(currentWorldId);
-                    if (url) {
-                      onSaveBackdrop(url);
-                      onNotify("Generated free procedural backdrop");
-                    }
-                  }}
-                >
-                  <ImageIcon size={14} />
-                  <span>Free Procedural Backdrop</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      const url = generateProceduralBackdrop(currentWorldId);
+                      if (url) {
+                        onSaveBackdrop(url);
+                        onNotify("Generated free procedural backdrop");
+                      }
+                    }}
+                  >
+                    <ImageIcon size={14} />
+                    <span>Free Procedural Backdrop</span>
+                  </button>
+                  <input
+                    ref={wallpaperInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onUploadBackdropFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => wallpaperInputRef.current?.click()}
+                  >
+                    <Upload size={14} />
+                    <span>Upload Wallpaper</span>
+                  </button>
+                </>
               )}
               {tab === "remix" && canUndoRemix && (
                 <button type="button" className="btn" onClick={onUndoRemix}>
@@ -646,14 +673,24 @@ export function AiStudioDrawer({
               <img src={backdropUrl} alt="Custom ambient backdrop preview" className="flow-card-preview" />
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span className="mixer-desc" style={{ width: 64 }}>Dimness</span>
-                <input type="range" className="range-slider" min={0.15} max={0.9} step={0.05} value={backdropDim} style={{ ["--pct" as string]: `${Math.round(((backdropDim - 0.15) / 0.75) * 100)}%` }} onChange={(e) => onUpdateBackdropStyle(parseFloat(e.target.value), backdropBlur, useCustomBackdrop)} />
+                <input type="range" className="range-slider" min={0} max={0.9} step={0.05} value={backdropDim} style={{ ["--pct" as string]: `${Math.round((backdropDim / 0.9) * 100)}%` }} onChange={(e) => onUpdateBackdropStyle(parseFloat(e.target.value), backdropBlur, useCustomBackdrop, backdropOverlayStrength)} />
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span className="mixer-desc" style={{ width: 64 }}>Blur</span>
-                <input type="range" className="range-slider" min={0} max={28} step={1} value={backdropBlur} style={{ ["--pct" as string]: `${Math.round((backdropBlur / 28) * 100)}%` }} onChange={(e) => onUpdateBackdropStyle(backdropDim, parseFloat(e.target.value), useCustomBackdrop)} />
+                <input type="range" className="range-slider" min={0} max={12} step={1} value={backdropBlur} style={{ ["--pct" as string]: `${Math.round((backdropBlur / 12) * 100)}%` }} onChange={(e) => onUpdateBackdropStyle(backdropDim, parseFloat(e.target.value), useCustomBackdrop, backdropOverlayStrength)} />
+              </div>
+              <div>
+                <div className="mixer-desc" style={{ marginBottom: 4 }}>Live Overlay Strength</div>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {(["subtle", "balanced", "vivid"] as BackdropOverlayStrength[]).map((lv) => (
+                    <button key={lv} type="button" className={`neural-btn${backdropOverlayStrength === lv ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 11 }} onClick={() => onUpdateBackdropStyle(backdropDim, backdropBlur, useCustomBackdrop, lv)}>
+                      {lv}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <button type="button" className={`dock-pill-btn${useCustomBackdrop ? " active" : ""}`} onClick={() => onUpdateBackdropStyle(backdropDim, backdropBlur, !useCustomBackdrop)}>
+                <button type="button" className={`dock-pill-btn${useCustomBackdrop ? " active" : ""}`} onClick={() => onUpdateBackdropStyle(backdropDim, backdropBlur, !useCustomBackdrop, backdropOverlayStrength)}>
                   {useCustomBackdrop ? "Showing Backdrop" : "Hidden"}
                 </button>
                 <button type="button" className="btn btn-danger" onClick={onClearBackdrop}>

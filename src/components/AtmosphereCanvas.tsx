@@ -1,19 +1,51 @@
 import { useEffect, useRef } from "react";
 import { audioEngine } from "../audio/engine";
-import type { AtmosphereSceneId, MotionLevel } from "../audio/types";
+import type {
+  AtmosphereSceneId,
+  BackdropOverlayStrength,
+  MotionLevel,
+  ParticleContrastMode,
+  ThemeLightingRig,
+  WorldSceneMode
+} from "../audio/types";
+import { getSceneBlueprint } from "../data/scenes";
+import {
+  lerpRgb,
+  lightingToRgbRig,
+  resolveWeatherColors,
+  rgba,
+  type RgbLightingRig,
+  type RgbTuple
+} from "../lib/colorHarmony";
+import {
+  drawCornerVignette,
+  drawDistantBokeh,
+  drawDustMotes,
+  drawGlowDisc,
+  drawRainLayer,
+  drawSilkDrapery,
+  type SceneRenderContext
+} from "../lib/scenePrimitives";
+import { renderWorldScene } from "../lib/worldRenderers";
 
 interface AtmosphereCanvasProps {
-  scene: AtmosphereSceneId;
-  palette: [[number, number, number], [number, number, number], [number, number, number]];
-  bgBase: string;
+  worldId: string;
+  worldSceneMode: WorldSceneMode;
+  abstractScene: AtmosphereSceneId;
+  lighting: ThemeLightingRig;
+  particleContrast: ParticleContrastMode;
+  horizonWaves: boolean;
+  orbTextBloom: number;
+  sceneParallax: boolean;
+  parallaxStrength: number;
   isPlaying: boolean;
   brightness: number;
   vibrancyBoost: number;
-  bgTint: number;
   motionIntensity: MotionLevel;
   backdropUrl: string | null;
   backdropDim: number;
   backdropBlur: number;
+  backdropOverlayStrength: BackdropOverlayStrength;
   showVignette: boolean;
 }
 
@@ -24,51 +56,79 @@ const MOTION_MULT: Record<MotionLevel, number> = {
   vivid: 1.55
 };
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
+const OVERLAY_MULT: Record<BackdropOverlayStrength, number> = {
+  subtle: 0.6,
+  balanced: 1.0,
+  vivid: 1.35
+};
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function hexToRgbSafe(hex: string): [number, number, number] {
-  const clean = hex.replace("#", "").trim();
-  if (clean.length !== 6) return [7, 9, 20];
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return [Number.isNaN(r) ? 7 : r, Number.isNaN(g) ? 9 : g, Number.isNaN(b) ? 20 : b];
+function lerpRigInPlace(cur: RgbLightingRig, target: RgbLightingRig, step: number): void {
+  const keys = Object.keys(cur) as Array<keyof RgbLightingRig>;
+  for (const k of keys) {
+    cur[k][0] += (target[k][0] - cur[k][0]) * step;
+    cur[k][1] += (target[k][1] - cur[k][1]) * step;
+    cur[k][2] += (target[k][2] - cur[k][2]) * step;
+  }
 }
 
 export function AtmosphereCanvas({
-  scene,
-  palette,
-  bgBase,
+  worldId,
+  worldSceneMode,
+  abstractScene,
+  lighting,
+  particleContrast,
+  horizonWaves,
+  orbTextBloom,
+  sceneParallax,
+  parallaxStrength,
   isPlaying,
   brightness,
   vibrancyBoost,
-  bgTint,
   motionIntensity,
   backdropUrl,
   backdropDim,
   backdropBlur,
+  backdropOverlayStrength,
   showVignette
 }: AtmosphereCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const sceneRef = useRef(scene);
-  const targetPaletteRef = useRef(palette);
-  const bgRef = useRef(bgBase);
+  const worldIdRef = useRef(worldId);
+  const sceneModeRef = useRef(worldSceneMode);
+  const abstractSceneRef = useRef(abstractScene);
+  const targetRigRef = useRef<RgbLightingRig>(lightingToRgbRig(lighting));
+  const contrastRef = useRef(particleContrast);
+  const horizonWavesRef = useRef(horizonWaves);
+  const bloomRef = useRef(orbTextBloom);
+  const parallaxEnabledRef = useRef(sceneParallax);
+  const parallaxStrengthRef = useRef(parallaxStrength);
   const playingRef = useRef(isPlaying);
   const brightRef = useRef(brightness);
   const boostRef = useRef(vibrancyBoost);
-  const tintRef = useRef(bgTint);
   const motionRef = useRef(motionIntensity);
+  const hasBackdropRef = useRef(Boolean(backdropUrl));
+  const overlayStrengthRef = useRef(backdropOverlayStrength);
+  const vignetteRef = useRef(showVignette);
 
-  sceneRef.current = scene;
-  targetPaletteRef.current = palette;
-  bgRef.current = bgBase;
+  worldIdRef.current = worldId;
+  sceneModeRef.current = worldSceneMode;
+  abstractSceneRef.current = abstractScene;
+  targetRigRef.current = lightingToRgbRig(lighting);
+  contrastRef.current = particleContrast;
+  horizonWavesRef.current = horizonWaves;
+  bloomRef.current = orbTextBloom;
+  parallaxEnabledRef.current = sceneParallax;
+  parallaxStrengthRef.current = parallaxStrength;
   playingRef.current = isPlaying;
   brightRef.current = brightness;
   boostRef.current = vibrancyBoost;
-  tintRef.current = bgTint;
   motionRef.current = motionIntensity;
+  hasBackdropRef.current = Boolean(backdropUrl);
+  overlayStrengthRef.current = backdropOverlayStrength;
+  vignetteRef.current = showVignette;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -86,44 +146,47 @@ export function AtmosphereCanvas({
     let simTime = 0;
     let lastNow = performance.now();
 
-    // Smooth interpolated RGB palette & background (fast ~0.6s crossfade — unmistakably responsive!)
-    const curPal: [[number, number, number], [number, number, number], [number, number, number]] = [
-      [...palette[0]] as [number, number, number],
-      [...palette[1]] as [number, number, number],
-      [...palette[2]] as [number, number, number]
-    ];
-    const curBg: [number, number, number] = [...hexToRgbSafe(bgBase)] as [number, number, number];
+    // Offscreen crossfade layer for silky 1.4s world scene transitions
+    const crossCanvas = document.createElement("canvas");
+    const crossCtx = crossCanvas.getContext("2d");
+    let currentWorld = worldIdRef.current;
+    let prevWorld: string | null = null;
+    let crossT = 1; // 1 = settled
 
-    const raindrops = Array.from({ length: 82 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      len: 18 + Math.random() * 48,
-      speed: 0.45 + Math.random() * 0.65,
-      alpha: 0.14 + Math.random() * 0.28
-    }));
-    const bokeh = Array.from({ length: 14 }, () => ({
-      x: Math.random(),
-      y: 0.15 + Math.random() * 0.72,
-      r: 34 + Math.random() * 82,
-      speed: 0.008 + Math.random() * 0.015,
-      phase: Math.random() * Math.PI * 2,
-      colIdx: Math.floor(Math.random() * 3)
-    }));
-    const embers = Array.from({ length: 74 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: 1.3 + Math.random() * 2.9,
-      speed: 0.035 + Math.random() * 0.08,
-      drift: Math.random() * Math.PI * 2,
-      alpha: 0.26 + Math.random() * 0.56
-    }));
-    const stars = Array.from({ length: 112 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      r: 0.7 + Math.random() * 1.9,
-      depth: 0.2 + Math.random() * 0.8,
-      phase: Math.random() * Math.PI * 2
-    }));
+    // Smooth pointer parallax (-1..1) — zero React setState!
+    let targetPx = 0;
+    let targetPy = 0;
+    let curPx = 0;
+    let curPy = 0;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (width <= 0 || height <= 0) return;
+      targetPx = (e.clientX / width) * 2 - 1;
+      targetPy = (e.clientY / height) * 2 - 1;
+    };
+    const onPointerLeave = () => {
+      targetPx = 0;
+      targetPy = 0;
+    };
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerleave", onPointerLeave);
+
+    // Pre-allocated live interpolated 12-slot lighting rig
+    const initRig = targetRigRef.current;
+    const curRig: RgbLightingRig = {
+      orbCore: [...initRig.orbCore] as RgbTuple,
+      orbMid: [...initRig.orbMid] as RgbTuple,
+      orbEdge: [...initRig.orbEdge] as RgbTuple,
+      bgBase: [...initRig.bgBase] as RgbTuple,
+      glassTint: [...initRig.glassTint] as RgbTuple,
+      sceneKeyLight: [...initRig.sceneKeyLight] as RgbTuple,
+      sceneAmbientShadow: [...initRig.sceneAmbientShadow] as RgbTuple,
+      contrastWeather: [...initRig.contrastWeather] as RgbTuple,
+      contrastBokeh: [...initRig.contrastBokeh] as RgbTuple,
+      dustTint: [...initRig.dustTint] as RgbTuple,
+      rimGlow: [...initRig.rimGlow] as RgbTuple,
+      textGlow: [...initRig.textGlow] as RgbTuple
+    };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -132,335 +195,364 @@ export function AtmosphereCanvas({
       canvas.width = Math.max(1, Math.floor(width * dpr));
       canvas.height = Math.max(1, Math.floor(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      crossCanvas.width = canvas.width;
+      crossCanvas.height = canvas.height;
+      crossCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener("resize", resize);
+
+    const drawHorizonWaves = (
+      g: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      orbR: number,
+      timeData: Uint8Array | null,
+      bass: number,
+      amEnv: number,
+      alphaMult: number
+    ) => {
+      const xStart = width * 0.03;
+      const xEnd = width * 0.97;
+      const span = Math.max(1, xEnd - xStart);
+      const strands = 7;
+      const steps = 112;
+      const colors: RgbTuple[] = [curRig.orbCore, curRig.orbMid, curRig.orbEdge];
+      const staticPose = prefersReduced || !playingRef.current;
+
+      g.save();
+      g.globalCompositeOperation = "screen";
+      g.lineCap = "round";
+
+      for (let s = 0; s < strands; s++) {
+        const col = colors[s % 3];
+        const phase = s * 0.88;
+        const speed = prefersReduced ? 0 : (staticPose ? 0.36 : 0.72) + s * 0.14;
+        const baseAmp = (10 + s * 3.8) * (staticPose ? 0.72 : 0.85 + bass * 0.92 + (amEnv - 0.9) * 0.45);
+        const freq = 0.0086 + (s % 3) * 0.0022;
+
+        // Build ribbon polyline with horizontal fade envelope (0 inside orb core, peaks 1.0 outside rim, smooth cubic fade at edges)
+        const pathPts: Array<[number, number]> = [];
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = xStart + u * span;
+          const dx = Math.abs(x - cx);
+          const edgeFade = Math.pow(Math.sin(u * Math.PI), 1.9);
+          let orbEnv = 0;
+          if (dx >= orbR * 0.52) {
+            const ramp = Math.min(1, (dx - orbR * 0.52) / (orbR * 0.85));
+            orbEnv = ramp * ramp;
+          }
+          const env = edgeFade * orbEnv;
+          let sample = 0;
+          if (timeData && playingRef.current && !prefersReduced) {
+            const idx = Math.floor(u * (timeData.length - 1));
+            sample = ((timeData[idx] - 128) / 128) * 1.4;
+          }
+          const carrier =
+            Math.sin(x * freq + simTime * speed + phase) * 0.62 +
+            Math.cos(x * freq * 1.85 - simTime * speed * 0.72 + phase * 1.35) * 0.38;
+          const y = cy + (carrier + sample * 0.62) * baseAmp * env;
+          pathPts.push([x, y]);
+        }
+
+        const drawStroke = (lw: number, alpha: number) => {
+          g.beginPath();
+          for (let i = 0; i < pathPts.length; i++) {
+            const [x, y] = pathPts[i];
+            if (i === 0) g.moveTo(x, y);
+            else g.lineTo(x, y);
+          }
+          g.strokeStyle = rgba(col, alpha * alphaMult);
+          g.lineWidth = lw;
+          g.stroke();
+        };
+
+        // Dual-pass stroke: soft wide bloom + crisp sharp silk core
+        drawStroke(3.6, 0.16);
+        drawStroke(s % 2 === 0 ? 1.35 : 0.92, 0.48 - s * 0.032);
+      }
+
+      g.restore();
+    };
+
+    const drawAbstractScene = (
+      g: CanvasRenderingContext2D,
+      scene: AtmosphereSceneId,
+      resolved: { weather: RgbTuple; bokeh: RgbTuple; dust: RgbTuple },
+      bright: number,
+      boost: number,
+      bass: number,
+      notePulse: number
+    ) => {
+      const c1 = curRig.orbCore;
+      const c2 = curRig.orbMid;
+      const c3 = curRig.orbEdge;
+      const bg = curRig.bgBase;
+      const vAlpha = (base: number, max = 0.85) => Math.min(max, Math.max(0, base * bright * boost));
+
+      if (scene === "oled-black") {
+        g.fillStyle = "#000000";
+        g.fillRect(0, 0, width, height);
+        g.save();
+        g.globalCompositeOperation = "screen";
+        drawGlowDisc(g, width * 0.5, height * 0.47, Math.max(width, height) * 0.42, c2, vAlpha(0.18, 0.38));
+        g.restore();
+        return;
+      }
+
+      if (!hasBackdropRef.current) {
+        g.fillStyle = rgba(bg, 1);
+        g.fillRect(0, 0, width, height);
+        g.save();
+        g.globalCompositeOperation = "screen";
+        drawGlowDisc(g, width * 0.24, height * 0.2, Math.max(width, height) * 0.62, c2, vAlpha(0.26, 0.56));
+        drawGlowDisc(g, width * 0.78, height * 0.8, Math.max(width, height) * 0.6, c3, vAlpha(0.24, 0.52));
+        drawGlowDisc(g, width * 0.5, height * 0.47, Math.max(width, height) * 0.46, c1, vAlpha(0.14, 0.34));
+        g.restore();
+      }
+
+      if (scene === "aurora") {
+        drawSilkDrapery(g, width, height, simTime, 4, c2, c3, c1, vAlpha(0.24 + notePulse * 0.06, 0.55));
+      } else if (scene === "rain-glass") {
+        drawDistantBokeh(g, width, height, simTime, 16, resolved.bokeh, c2, vAlpha(0.32, 0.58), 0.14, 0.82, 24, 68, 911);
+        drawRainLayer(g, width, height, simTime, 11, 210, 82, resolved.weather, vAlpha(0.42, 0.7), 16, 46, 912);
+      } else if (scene === "embers") {
+        drawDustMotes(g, width, height, simTime, 64, c1, vAlpha(0.45, 0.78), 913, 1.35);
+      } else if (scene === "stardust") {
+        drawSilkDrapery(g, width, height, simTime * 0.4, 3, c3, resolved.weather, c2, vAlpha(0.14, 0.32));
+        drawDustMotes(g, width, height, simTime, 82, resolved.dust, vAlpha(0.42, 0.72), 914, 0.4);
+      } else if (scene === "caustics") {
+        g.save();
+        g.globalCompositeOperation = "screen";
+        const cx = width * 0.5;
+        const cy = height * 0.47;
+        const baseR = Math.max(width, height) * 0.58;
+        for (let i = 0; i < 6; i++) {
+          const phase = (simTime * 0.14 + i / 6) % 1;
+          const r = phase * baseR * 0.88;
+          g.strokeStyle = rgba(c1, (1 - phase) * vAlpha(0.26 * (1 + bass * 0.25), 0.56));
+          g.lineWidth = 1.8;
+          g.beginPath();
+          g.ellipse(cx, cy, r, r * 0.65, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.restore();
+      } else if (scene === "forest-mist") {
+        g.save();
+        g.globalCompositeOperation = "screen";
+        for (let s = 0; s < 5; s++) {
+          const sx = width * (0.1 + s * 0.2 + Math.sin(simTime * 0.2 + s) * 0.04);
+          const grad = g.createLinearGradient(sx, 0, sx - width * 0.14, height);
+          grad.addColorStop(0, rgba(c1, vAlpha(0.16, 0.38)));
+          grad.addColorStop(0.55, rgba(c2, vAlpha(0.08, 0.22)));
+          grad.addColorStop(1, "rgba(0,0,0,0)");
+          g.fillStyle = grad;
+          g.beginPath();
+          g.moveTo(sx - 60, 0);
+          g.lineTo(sx + 90, 0);
+          g.lineTo(sx - width * 0.1 + 120, height);
+          g.lineTo(sx - width * 0.22, height);
+          g.closePath();
+          g.fill();
+        }
+        g.restore();
+        drawDustMotes(g, width, height, simTime, 38, resolved.dust, vAlpha(0.32, 0.58), 915);
+      } else if (scene === "prism-waves") {
+        g.save();
+        g.globalCompositeOperation = "screen";
+        for (let i = 0; i < 6; i++) {
+          const col = i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3;
+          const yMid = height * (0.16 + i * 0.13);
+          g.beginPath();
+          for (let x = 0; x <= width + 28; x += 28) {
+            const y =
+              yMid +
+              Math.sin(x * 0.0042 + simTime * (0.52 + i * 0.08) + i * 1.1) * (26 + bass * 22) +
+              Math.cos(x * 0.002 - simTime * 0.28 + i) * 16;
+            if (x === 0) g.moveTo(x, y);
+            else g.lineTo(x, y);
+          }
+          g.strokeStyle = rgba(col, vAlpha(0.28 + notePulse * 0.08, 0.64));
+          g.lineWidth = 2.4 + (i % 2) * 1.2;
+          g.stroke();
+        }
+        g.restore();
+      } else if (scene === "neon-rain") {
+        drawRainLayer(g, width, height, simTime, 18, 260, 96, resolved.weather, vAlpha(0.46, 0.72), 18, 52, 916);
+        drawRainLayer(g, width, height, simTime, 18, 190, 42, c2, vAlpha(0.34, 0.62), 20, 46, 917);
+      } else if (scene === "solar-veil") {
+        drawSilkDrapery(g, width, height, simTime * 0.6, 5, c1, c2, c3, vAlpha(0.24, 0.56));
+      } else {
+        drawSilkDrapery(g, width, height, simTime * 0.35, 3, c2, c3, c1, vAlpha(0.16, 0.38));
+      }
+    };
 
     const draw = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
       lastNow = now;
 
       if (!document.hidden) {
-        const motionMult = prefersReduced ? 0.15 : MOTION_MULT[motionRef.current];
-        const energyBoost = playingRef.current ? 1.15 : 0.65;
+        const motionMult = prefersReduced ? 0.06 : MOTION_MULT[motionRef.current];
+        const energyBoost = playingRef.current ? 1.12 : 0.72;
         simTime += dt * motionMult * energyBoost;
 
+        // Detect world switch for smooth 1.4s easeInOutCubic crossfade
+        if (worldIdRef.current !== currentWorld) {
+          prevWorld = currentWorld;
+          currentWorld = worldIdRef.current;
+          crossT = prefersReduced ? 1 : 0;
+        }
+        if (crossT < 1) {
+          crossT = Math.min(1, crossT + dt / 1.4);
+        }
+
+        // Smooth 12-slot ThemeLightingRig lerp
+        lerpRigInPlace(curRig, targetRigRef.current, prefersReduced ? 1 : Math.min(1, dt * 3.8));
+
+        // Smooth pointer parallax
+        const pActive = !prefersReduced && parallaxEnabledRef.current;
+        const pStrength = pActive ? parallaxStrengthRef.current : 0;
+        curPx += ((pActive ? targetPx : 0) - curPx) * Math.min(1, dt * 4.5);
+        curPy += ((pActive ? targetPy : 0) - curPy) * Math.min(1, dt * 4.5);
+
         const snap = audioEngine.getAnalyzerSnapshot();
-        const bass = playingRef.current && snap ? snap.bass : 0.1;
-        const mid = playingRef.current && snap ? snap.mid : 0.08;
+        const bass = playingRef.current && snap ? snap.bass : 0.08;
+        const mid = playingRef.current && snap ? snap.mid : 0.06;
+        const high = playingRef.current && snap ? snap.high : 0.04;
+        const amEnv = playingRef.current && snap ? snap.amEnvelope : 1.0;
         const notePulse = playingRef.current && snap ? snap.notePulseIntensity : 0;
+        const noteAgeSec = playingRef.current && snap && snap.notePulseTime > 0 ? Math.max(0, (now - snap.notePulseTime) * 0.001) : 99;
+
         const bright = brightRef.current;
         const boost = boostRef.current;
-        const tint = tintRef.current;
-        const vAlpha = (base: number, max = 0.85) => Math.min(max, Math.max(0, base * bright * boost));
+        const overlayMult = hasBackdropRef.current ? OVERLAY_MULT[overlayStrengthRef.current] : 1;
+        const resolved = resolveWeatherColors(curRig, contrastRef.current);
 
-        // Fast, silky RGB crossfade for palette and background base
-        const fadeStep = Math.min(1, dt * 3.4);
-        const target = targetPaletteRef.current;
-        for (let i = 0; i < 3; i++) {
-          for (let j = 0; j < 3; j++) {
-            curPal[i][j] = lerp(curPal[i][j], target[i][j], fadeStep);
+        const sceneRig = {
+          orbCore: curRig.orbCore,
+          orbMid: curRig.orbMid,
+          orbEdge: curRig.orbEdge,
+          bgBase: curRig.bgBase,
+          glassTint: curRig.glassTint,
+          sceneKeyLight: curRig.sceneKeyLight,
+          sceneAmbientShadow: curRig.sceneAmbientShadow,
+          rimGlow: curRig.rimGlow,
+          textGlow: curRig.textGlow,
+          weather: resolved.weather,
+          bokeh: resolved.bokeh,
+          dust: resolved.dust
+        };
+
+        const mode = sceneModeRef.current;
+        const orbCenterX = width * 0.5;
+        const orbCenterY = height * 0.47;
+        const orbShellR = Math.max(100, Math.min(145, Math.min(width, height) * 0.165));
+
+        ctx.clearRect(0, 0, width, height);
+
+        if (hasBackdropRef.current && mode !== "oled") {
+          // Composite Backdrop Mode: raster image sits UNDER this canvas.
+          // Render live atmospheric weather, dust, orb room-bounce spill, and waves OVER TOP!
+          const bp = getSceneBlueprint(currentWorld);
+          if (bp.weatherKind === "rain" || bp.weatherKind === "heavy-rain" || bp.weatherKind === "drizzle") {
+            drawRainLayer(
+              ctx,
+              width,
+              height,
+              simTime,
+              bp.weatherAngle,
+              bp.weatherKind === "heavy-rain" ? 260 : 195,
+              Math.round(bp.weatherDensity * 0.85),
+              resolved.weather,
+              Math.min(0.75, 0.38 * bright * overlayMult),
+              14,
+              38,
+              bp.seed
+            );
+          } else {
+            drawDustMotes(ctx, width, height, simTime, Math.round(bp.dustCount * 0.85), resolved.dust, Math.min(0.72, 0.36 * bright * overlayMult), bp.seed);
+          }
+          drawDistantBokeh(ctx, width, height, simTime, Math.min(14, Math.max(6, bp.bokehCount)), resolved.bokeh, resolved.weather, Math.min(0.36, 0.18 * bright * overlayMult), 0.14, 0.8, 16, 42, bp.seed + 5);
+        } else if (mode === "oled") {
+          drawAbstractScene(ctx, "oled-black", resolved, bright, boost, bass, notePulse);
+        } else if (mode === "abstract") {
+          drawAbstractScene(ctx, abstractSceneRef.current, resolved, bright, boost, bass, notePulse);
+        } else {
+          // Full 48-World 3-Depth-Plane Painterly Engine with 1.4s easeInOutCubic crossfade
+          const makeCtx = (g: CanvasRenderingContext2D, bpWorld: string): SceneRenderContext => {
+            const bp = getSceneBlueprint(bpWorld);
+            return {
+              ctx: g,
+              w: width,
+              h: height,
+              t: simTime,
+              dt,
+              px: curPx,
+              py: curPy,
+              parallaxPx: 12 * pStrength * bp.parallaxScale,
+              bass,
+              mid,
+              high,
+              amEnv,
+              notePulse,
+              noteAgeSec,
+              bright,
+              overlayMult,
+              reducedMotion: prefersReduced,
+              isPlaying: playingRef.current,
+              rig: sceneRig
+            };
+          };
+
+          if (crossT < 1 && prevWorld && crossCtx) {
+            crossCtx.clearRect(0, 0, width, height);
+            renderWorldScene(prevWorld, makeCtx(crossCtx, prevWorld));
+            renderWorldScene(currentWorld, makeCtx(ctx, currentWorld));
+            const fadeOut = 1 - easeInOutCubic(crossT);
+            ctx.save();
+            ctx.globalAlpha = fadeOut;
+            ctx.drawImage(crossCanvas, 0, 0, width, height);
+            ctx.restore();
+          } else {
+            renderWorldScene(currentWorld, makeCtx(ctx, currentWorld));
           }
         }
-        const targetBg = hexToRgbSafe(bgRef.current);
-        curBg[0] = lerp(curBg[0], targetBg[0], fadeStep);
-        curBg[1] = lerp(curBg[1], targetBg[1], fadeStep);
-        curBg[2] = lerp(curBg[2], targetBg[2], fadeStep);
 
-        const [c1, c2, c3] = curPal.map((c) => [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])]);
-        const bgR = Math.round(curBg[0]);
-        const bgG = Math.round(curBg[1]);
-        const bgB = Math.round(curBg[2]);
-        const isPureBlackBase = targetBg[0] === 0 && targetBg[1] === 0 && targetBg[2] === 0;
-
-        const activeScene = sceneRef.current;
-
-        if (activeScene === "oled-black") {
-          ctx.fillStyle = "#000000";
-          ctx.fillRect(0, 0, width, height);
-          const g = ctx.createRadialGradient(width * 0.5, height * 0.48, 0, width * 0.5, height * 0.48, Math.max(width, height) * 0.42);
-          g.addColorStop(0, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${vAlpha(0.14, 0.34)})`);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(0, 0, width, height);
-        } else {
-          // Base theme surface
-          ctx.fillStyle = `rgb(${bgR}, ${bgG}, ${bgB})`;
-          ctx.fillRect(0, 0, width, height);
-
-          // Rich ambient theme gradient wash so EVERY scene unmistakably carries the selected theme
-          const washScale = isPureBlackBase ? tint * 0.58 : tint;
+        // Orb Room-Bounce Wash (soft screen spill illuminating nearby silhouettes in orbMid/orbCore)
+        if (mode !== "oled") {
+          ctx.save();
           ctx.globalCompositeOperation = "screen";
-          const washA = ctx.createRadialGradient(
-            width * 0.22,
-            height * 0.18,
-            0,
-            width * 0.22,
-            height * 0.18,
-            Math.max(width, height) * 0.72
+          const bloomMult = bloomRef.current * (hasBackdropRef.current ? overlayMult * 0.72 : 1);
+          drawGlowDisc(
+            ctx,
+            orbCenterX,
+            orbCenterY,
+            orbShellR * (3.2 + bass * 0.35),
+            lerpRgb(curRig.orbMid, curRig.orbCore, 0.35),
+            Math.min(0.45, 0.2 * bright * bloomMult)
           );
-          washA.addColorStop(0, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${Math.min(0.62, washScale * bright)})`);
-          washA.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = washA;
-          ctx.fillRect(0, 0, width, height);
+          ctx.restore();
+        }
 
-          const washB = ctx.createRadialGradient(
-            width * 0.82,
-            height * 0.82,
-            0,
-            width * 0.82,
-            height * 0.82,
-            Math.max(width, height) * 0.68
+        // Flanking Horizon Audio Wave Ribbons (behind orb shell, spanning edge-to-edge)
+        if (horizonWavesRef.current && mode !== "oled") {
+          drawHorizonWaves(
+            ctx,
+            orbCenterX,
+            orbCenterY,
+            orbShellR,
+            snap?.timeData ?? null,
+            bass,
+            amEnv,
+            Math.min(1.25, 0.88 * bright * bloomRef.current * overlayMult)
           );
-          washB.addColorStop(0, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${Math.min(0.54, washScale * 0.82 * bright)})`);
-          washB.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = washB;
-          ctx.fillRect(0, 0, width, height);
+        }
 
-          const washCenter = ctx.createRadialGradient(
-            width * 0.5,
-            height * 0.48,
-            0,
-            width * 0.5,
-            height * 0.48,
-            Math.max(width, height) * 0.48
-          );
-          washCenter.addColorStop(0, `rgba(${c3[0]}, ${c3[1]}, ${c3[2]}, ${Math.min(0.38, washScale * 0.56 * bright)})`);
-          washCenter.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = washCenter;
-          ctx.fillRect(0, 0, width, height);
-          ctx.globalCompositeOperation = "source-over";
-
-          if (activeScene === "aurora") {
-            ctx.globalCompositeOperation = "screen";
-            for (let b = 0; b < 3; b++) {
-              const col = b === 0 ? c1 : b === 1 ? c2 : c3;
-              const yBase = height * (0.26 + b * 0.22);
-              const amp = height * (0.095 + bass * 0.06);
-              ctx.beginPath();
-              ctx.moveTo(0, height);
-              for (let x = 0; x <= width + 28; x += 28) {
-                const wave =
-                  Math.sin(x * 0.003 + simTime * (0.38 + b * 0.12) + b * 1.6) * amp +
-                  Math.cos(x * 0.0055 - simTime * 0.24 + b) * (amp * 0.45);
-                ctx.lineTo(x, yBase + wave);
-              }
-              ctx.lineTo(width + 28, height);
-              ctx.closePath();
-              const grad = ctx.createLinearGradient(0, yBase - amp, 0, yBase + height * 0.42);
-              grad.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.22 + notePulse * 0.08, 0.56)})`);
-              grad.addColorStop(0.55, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.1, 0.28)})`);
-              grad.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = grad;
-              ctx.fill();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "rain-glass") {
-            ctx.globalCompositeOperation = "screen";
-            for (const bk of bokeh) {
-              const col = bk.colIdx === 0 ? c1 : bk.colIdx === 1 ? c2 : c3;
-              const bx = bk.x * width + Math.sin(simTime * bk.speed * 18 + bk.phase) * 24;
-              const by = bk.y * height + Math.cos(simTime * bk.speed * 14 + bk.phase) * 14;
-              const r = bk.r * (1 + bass * 0.12);
-              const g = ctx.createRadialGradient(bx, by, 0, bx, by, r);
-              g.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.24, 0.58)})`);
-              g.addColorStop(0.65, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.08, 0.22)})`);
-              g.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = g;
-              ctx.beginPath();
-              ctx.arc(bx, by, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalCompositeOperation = "source-over";
-
-            ctx.lineWidth = 1.1;
-            for (const rd of raindrops) {
-              rd.y += rd.speed * dt * (0.55 + motionMult * 0.65);
-              rd.x -= rd.speed * dt * 0.08 * motionMult;
-              if (rd.y > 1.1) {
-                rd.y = -0.1;
-                rd.x = Math.random() * 1.15;
-              }
-              const sx = rd.x * width;
-              const sy = rd.y * height;
-              ctx.strokeStyle = `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(rd.alpha, 0.68)})`;
-              ctx.beginPath();
-              ctx.moveTo(sx, sy);
-              ctx.lineTo(sx - rd.len * 0.14, sy + rd.len);
-              ctx.stroke();
-            }
-          } else if (activeScene === "embers") {
-            ctx.globalCompositeOperation = "screen";
-            const glow = ctx.createRadialGradient(width * 0.5, height * 0.92, 0, width * 0.5, height * 0.92, Math.max(width, height) * 0.72);
-            glow.addColorStop(0, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${vAlpha(0.32 + bass * 0.12, 0.65)})`);
-            glow.addColorStop(0.5, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(0.14, 0.34)})`);
-            glow.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = glow;
-            ctx.fillRect(0, 0, width, height);
-
-            for (const em of embers) {
-              em.y -= em.speed * dt * (0.55 + motionMult * 0.7);
-              em.x += Math.sin(simTime * 0.9 + em.drift) * 0.008 * dt * 20;
-              if (em.y < -0.04) {
-                em.y = 1.04;
-                em.x = Math.random();
-              }
-              const ex = em.x * width;
-              const ey = em.y * height;
-              const flicker = 0.65 + 0.35 * Math.sin(simTime * 3.5 + em.drift * 2);
-              const r = em.r * (1 + notePulse * 0.6);
-              ctx.fillStyle = `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(em.alpha * flicker, 0.92)})`;
-              ctx.beginPath();
-              ctx.arc(ex, ey, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "stardust") {
-            ctx.globalCompositeOperation = "screen";
-            for (let n = 0; n < 2; n++) {
-              const col = n === 0 ? c1 : c3;
-              const nx = width * (n === 0 ? 0.32 + Math.sin(simTime * 0.18) * 0.08 : 0.72 + Math.cos(simTime * 0.15) * 0.08);
-              const ny = height * (n === 0 ? 0.36 : 0.64);
-              const nr = Math.max(width, height) * (0.48 + mid * 0.08);
-              const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr);
-              ng.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.24 + notePulse * 0.08, 0.56)})`);
-              ng.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = ng;
-              ctx.fillRect(0, 0, width, height);
-            }
-            for (const st of stars) {
-              st.x = (st.x + dt * 0.004 * st.depth * motionMult + 1) % 1;
-              const tw = 0.45 + 0.55 * Math.sin(simTime * 1.8 + st.phase);
-              ctx.fillStyle = `rgba(${Math.round(lerp(245, c2[0], 0.35))}, ${Math.round(lerp(245, c2[1], 0.35))}, ${Math.round(lerp(245, c2[2], 0.35))}, ${Math.min(0.95, tw * (0.3 + st.depth * 0.5) * bright)})`;
-              ctx.beginPath();
-              ctx.arc(st.x * width, st.y * height, st.r * (0.9 + notePulse * 0.3), 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "caustics") {
-            ctx.globalCompositeOperation = "screen";
-            const cx = width * 0.5;
-            const cy = height * 0.48;
-            const baseR = Math.max(width, height) * 0.64;
-            const waterBg = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseR);
-            waterBg.addColorStop(0, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(0.22, 0.48)})`);
-            waterBg.addColorStop(0.55, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${vAlpha(0.14, 0.34)})`);
-            waterBg.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = waterBg;
-            ctx.fillRect(0, 0, width, height);
-
-            for (let i = 0; i < 6; i++) {
-              const phase = (simTime * 0.14 + i / 6) % 1;
-              const r = phase * baseR * 0.85;
-              const alpha = (1 - phase) * vAlpha(0.22 * (1 + bass * 0.3), 0.52);
-              ctx.strokeStyle = `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${alpha})`;
-              ctx.lineWidth = 1.8;
-              ctx.beginPath();
-              ctx.ellipse(cx + Math.sin(simTime * 0.3 + i) * 28, cy + Math.cos(simTime * 0.25 + i) * 18, r, r * 0.68, 0, 0, Math.PI * 2);
-              ctx.stroke();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "forest-mist") {
-            ctx.globalCompositeOperation = "screen";
-            for (let s = 0; s < 5; s++) {
-              const sx = width * (0.1 + s * 0.2 + Math.sin(simTime * 0.2 + s) * 0.04);
-              const grad = ctx.createLinearGradient(sx, 0, sx - width * 0.14, height);
-              grad.addColorStop(0, `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(0.16 + mid * 0.06, 0.42)})`);
-              grad.addColorStop(0.55, `rgba(${c1[0]}, ${c1[1]}, ${c1[2]}, ${vAlpha(0.08, 0.22)})`);
-              grad.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = grad;
-              ctx.beginPath();
-              ctx.moveTo(sx - 60, 0);
-              ctx.lineTo(sx + 90, 0);
-              ctx.lineTo(sx - width * 0.1 + 120, height);
-              ctx.lineTo(sx - width * 0.22, height);
-              ctx.closePath();
-              ctx.fill();
-            }
-            for (const em of embers.slice(0, 36)) {
-              em.y -= em.speed * dt * 0.35;
-              em.x += Math.sin(simTime * 0.6 + em.drift) * 0.012 * dt * 16;
-              if (em.y < -0.05) em.y = 1.05;
-              ctx.fillStyle = `rgba(${c2[0]}, ${c2[1]}, ${c2[2]}, ${vAlpha(em.alpha * 0.62, 0.8)})`;
-              ctx.beginPath();
-              ctx.arc(em.x * width, em.y * height, em.r * 0.9, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "prism-waves") {
-            ctx.globalCompositeOperation = "screen";
-            for (let i = 0; i < 6; i++) {
-              const col = i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : c3;
-              const yMid = height * (0.18 + i * 0.13);
-              ctx.beginPath();
-              for (let x = 0; x <= width + 22; x += 22) {
-                const y =
-                  yMid +
-                  Math.sin(x * 0.0042 + simTime * (0.55 + i * 0.08) + i * 1.1) * (28 + bass * 24) +
-                  Math.cos(x * 0.002 - simTime * 0.3 + i) * 18;
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-              }
-              ctx.strokeStyle = `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.28 + notePulse * 0.08, 0.68)})`;
-              ctx.lineWidth = 2.6 + (i % 2) * 1.4;
-              ctx.stroke();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "neon-rain") {
-            ctx.globalCompositeOperation = "screen";
-            ctx.lineWidth = 1.6;
-            for (const rd of raindrops) {
-              rd.y += rd.speed * dt * (0.65 + motionMult * 0.72);
-              rd.x -= rd.speed * dt * 0.2 * motionMult;
-              if (rd.y > 1.12 || rd.x < -0.1) {
-                rd.y = -0.1;
-                rd.x = Math.random() * 1.3;
-              }
-              const sx = rd.x * width;
-              const sy = rd.y * height;
-              const col = rd.len > 42 ? c2 : rd.len > 28 ? c1 : c3;
-              const g = ctx.createLinearGradient(sx, sy, sx - rd.len * 0.36, sy + rd.len * 1.4);
-              g.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, 0)`);
-              g.addColorStop(1, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(rd.alpha * 1.25, 0.78)})`);
-              ctx.strokeStyle = g;
-              ctx.beginPath();
-              ctx.moveTo(sx, sy);
-              ctx.lineTo(sx - rd.len * 0.36, sy + rd.len * 1.4);
-              ctx.stroke();
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else if (activeScene === "solar-veil") {
-            ctx.globalCompositeOperation = "screen";
-            for (let c = 0; c < 4; c++) {
-              const col = c % 3 === 0 ? c1 : c % 3 === 1 ? c2 : c3;
-              const ox = width * (0.2 + c * 0.2 + Math.sin(simTime * (0.22 + c * 0.05) + c) * 0.1);
-              const oy = height * (0.25 + (c % 2) * 0.42 + Math.cos(simTime * 0.18 + c) * 0.09);
-              const r = Math.max(width, height) * (0.44 + bass * 0.08);
-              const ng = ctx.createRadialGradient(ox, oy, 0, ox, oy, r);
-              ng.addColorStop(0, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.28 + notePulse * 0.08, 0.6)})`);
-              ng.addColorStop(0.55, `rgba(${col[0]}, ${col[1]}, ${col[2]}, ${vAlpha(0.11, 0.28)})`);
-              ng.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = ng;
-              ctx.fillRect(0, 0, width, height);
-            }
-            ctx.globalCompositeOperation = "source-over";
-          } else {
-            // Soft Gradient Drift
-            ctx.globalCompositeOperation = "screen";
-            const orbs = [
-              { x: width * (0.28 + Math.sin(simTime * 0.35) * 0.14), y: height * (0.3 + Math.cos(simTime * 0.28) * 0.1), r: Math.max(width, height) * 0.58, c: c1, a: 0.28 },
-              { x: width * (0.74 + Math.cos(simTime * 0.3) * 0.12), y: height * (0.64 + Math.sin(simTime * 0.24) * 0.12), r: Math.max(width, height) * 0.54, c: c2, a: 0.24 },
-              { x: width * (0.5 + Math.sin(simTime * 0.22 + 2) * 0.16), y: height * (0.5 + Math.cos(simTime * 0.26 + 1) * 0.14), r: Math.max(width, height) * 0.48, c: c3, a: 0.2 }
-            ];
-            for (const o of orbs) {
-              const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r * (1 + bass * 0.08));
-              g.addColorStop(0, `rgba(${o.c[0]}, ${o.c[1]}, ${o.c[2]}, ${vAlpha(o.a, 0.62)})`);
-              g.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = g;
-              ctx.fillRect(0, 0, width, height);
-            }
-            ctx.globalCompositeOperation = "source-over";
-          }
+        // Seamless dark corner vignette (frames the stage cleanly in the active theme's shadow hue)
+        if (vignetteRef.current) {
+          const bp = getSceneBlueprint(currentWorld);
+          drawCornerVignette(ctx, width, height, curRig.bgBase, mode === "oled" ? 0.5 : bp.vignetteStrength);
         }
       }
 
@@ -471,23 +563,30 @@ export function AtmosphereCanvas({
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerleave", onPointerLeave);
     };
   }, []);
 
   return (
     <div className="atmosphere-stack" aria-hidden="true">
-      <canvas ref={canvasRef} className="ambient-canvas" />
+      {/* Composite Backdrop Mode: raster wallpaper sits UNDER live canvas weather/dust/waves/orb spill */}
       {backdropUrl && (
-        <div
-          className="custom-backdrop-layer"
-          style={{
-            backgroundImage: `url(${backdropUrl})`,
-            filter: `blur(${backdropBlur}px)`,
-            opacity: Math.max(0.05, 1 - backdropDim * 0.72)
-          }}
-        />
+        <>
+          <div
+            className="custom-backdrop-layer"
+            style={{
+              backgroundImage: `url(${backdropUrl})`,
+              filter: `blur(${backdropBlur}px)`
+            }}
+          />
+          <div
+            className="custom-backdrop-scrim"
+            style={{ opacity: backdropDim }}
+          />
+        </>
       )}
-      {showVignette && <div className="soft-vignette" />}
+      <canvas ref={canvasRef} className="ambient-canvas" />
     </div>
   );
 }

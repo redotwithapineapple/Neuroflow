@@ -3,6 +3,7 @@ import { Check, Copy, Heart, Pencil, Plus, Search, Shuffle, Trash2, Upload, X } 
 import type { CustomMixPreset, SensoryWorld, WorldCategory } from "../audio/types";
 import { MOOD_TAGS, WORLD_CATEGORIES } from "../data/worlds";
 import { decodeMixShareCode, encodeShareCode } from "../lib/storage";
+import { WorldIcon } from "./WorldIcons";
 
 interface WorldsDrawerProps {
   open: boolean;
@@ -192,7 +193,7 @@ export function WorldsDrawer({
                         className={`world-chip${rw.id === activeWorldId ? " active" : ""}`}
                         onClick={() => { onSelectWorld(rw); onClose(); }}
                       >
-                        <span className="world-dot" style={{ backgroundColor: rw.swatch }} />
+                        <WorldIcon worldId={rw.id} size={13} className="world-pill-icon" />
                         <span>{rw.name}</span>
                       </button>
                     ))}
@@ -225,7 +226,9 @@ export function WorldsDrawer({
                           background: `linear-gradient(135deg, ${w.gradient[0]} 0%, ${w.gradient[1]} 55%, ${w.gradient[2]} 100%)`
                         }}
                       >
-                        <span className="world-symbol" aria-hidden="true">{w.symbol}</span>
+                        <span className="world-symbol world-symbol-svg" aria-hidden="true">
+                          <WorldIcon worldId={w.id} size={22} />
+                        </span>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           {isActive && isPlaying && (
                             <div className="eq-bars" aria-label="Playing">
@@ -243,7 +246,7 @@ export function WorldsDrawer({
                               onToggleFavorite(w.id);
                             }}
                           >
-                            <Heart size={13} fill={isFav ? "#fb7185" : "none"} color={isFav ? "#fb7185" : "#fff"} />
+                            <Heart size={13} fill={isFav ? "var(--orb-core)" : "none"} color={isFav ? "var(--orb-core)" : "#fff"} />
                           </button>
                         </div>
                       </div>

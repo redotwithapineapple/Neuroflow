@@ -1,13 +1,17 @@
-import { useState } from "react";
-import { Copy, RotateCcw, Upload, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Copy, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import type {
+  BackdropOverlayStrength,
   ColorVibrancy,
   CornerStyle,
   CustomizationState,
   DensityStyle,
   FontStyle,
   GlassBlurLevel,
-  MotionLevel
+  MotionLevel,
+  ParticleContrastMode,
+  WorldPillStyle,
+  WorldSceneMode
 } from "../audio/types";
 import { ATMOSPHERE_SCENES, CHIME_VOICES, ORB_STYLES, THEME_PRESETS, UI_SOUND_PACKS } from "../data/themes";
 import { decodeThemeShareCode, encodeShareCode, getDefaultCustomization } from "../lib/storage";
@@ -16,8 +20,11 @@ interface CustomizeDrawerProps {
   open: boolean;
   customization: CustomizationState;
   isMember: boolean;
+  backdropUrl: string | null;
   onClose: () => void;
   onChange: (next: CustomizationState) => void;
+  onUploadBackdropFile: (file: File) => void;
+  onClearBackdrop: () => void;
   onOpenPublik: () => void;
   onNotify: (msg: string) => void;
 }
@@ -36,8 +43,11 @@ export function CustomizeDrawer({
   open,
   customization,
   isMember,
+  backdropUrl,
   onClose,
   onChange,
+  onUploadBackdropFile,
+  onClearBackdrop,
   onOpenPublik,
   onNotify
 }: CustomizeDrawerProps) {
@@ -45,6 +55,7 @@ export function CustomizeDrawer({
   const [themeFilter, setThemeFilter] = useState<ThemeFilter>("all");
   const [importCode, setImportCode] = useState("");
   const [showImport, setShowImport] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
@@ -437,6 +448,150 @@ export function CustomizeDrawer({
                   {customization.noteRipples ? "On" : "Off"}
                 </button>
               </div>
+
+              <div className="mixer-row">
+                <span className="mixer-label">World Scene</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {([
+                    { id: "auto", label: "Match World (48)" },
+                    { id: "abstract", label: "Abstract" },
+                    { id: "oled", label: "OLED Black" }
+                  ] as { id: WorldSceneMode; label: string }[]).map((m) => (
+                    <button key={m.id} type="button" className={`neural-btn${customization.worldSceneMode === m.id ? " active" : ""}`} style={{ padding: "6px 4px", fontSize: 11 }} onClick={() => update({ worldSceneMode: m.id })}>
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-row">
+                <span className="mixer-label">Particle / Rain Contrast</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)" }}>
+                  {([
+                    { id: "auto", label: "Auto" },
+                    { id: "complementary", label: "Complement" },
+                    { id: "soft-white", label: "Soft White" },
+                    { id: "match-theme", label: "Theme" }
+                  ] as { id: ParticleContrastMode; label: string }[]).map((c) => (
+                    <button key={c.id} type="button" className={`neural-btn${customization.particleContrast === c.id ? " active" : ""}`} style={{ padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ particleContrast: c.id })}>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mixer-grid">
+                <div className="mixer-row" style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <div>
+                    <div className="mixer-label">Horizon Waves</div>
+                    <div className="mixer-desc">Silk audio ribbons flanking the orb</div>
+                  </div>
+                  <button type="button" className={`dock-pill-btn${customization.horizonWaves ? " active" : ""}`} onClick={() => update({ horizonWaves: !customization.horizonWaves })}>
+                    {customization.horizonWaves ? "On" : "Off"}
+                  </button>
+                </div>
+                <div className="mixer-row">
+                  <div className="mixer-row-top">
+                    <span className="mixer-label">Orb &amp; Text Bloom</span>
+                    <span className="pct-readout tabular-nums">{Math.round(customization.orbTextBloom * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    className="range-slider"
+                    min={0.4}
+                    max={1.6}
+                    step={0.05}
+                    value={customization.orbTextBloom}
+                    style={{ ["--pct" as string]: `${Math.round(((customization.orbTextBloom - 0.4) / 1.2) * 100)}%` }}
+                    onChange={(e) => update({ orbTextBloom: parseFloat(e.target.value) })}
+                  />
+                </div>
+              </div>
+
+              <div className="mixer-row">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <div>
+                    <div className="mixer-label">Scene Depth &amp; Parallax</div>
+                    <div className="mixer-desc">Subtle pointer shift across far, mid &amp; near planes</div>
+                  </div>
+                  <button type="button" className={`dock-pill-btn${customization.sceneParallax ? " active" : ""}`} onClick={() => update({ sceneParallax: !customization.sceneParallax })}>
+                    {customization.sceneParallax ? "On" : "Off"}
+                  </button>
+                </div>
+                {customization.sceneParallax && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
+                    <span className="mixer-desc" style={{ width: 62 }}>Strength</span>
+                    <input
+                      type="range"
+                      className="range-slider"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={customization.parallaxStrength}
+                      style={{ ["--pct" as string]: `${Math.round(customization.parallaxStrength * 100)}%` }}
+                      onChange={(e) => update({ parallaxStrength: parseFloat(e.target.value) })}
+                    />
+                    <span className="pct-readout tabular-nums" style={{ width: 38 }}>{Math.round(customization.parallaxStrength * 100)}%</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="mixer-row" style={{ gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                  <div>
+                    <div className="mixer-label">Composite Wallpaper</div>
+                    <div className="mixer-desc">Live rain, dust, waves &amp; orb spill render over your image</div>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onUploadBackdropFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>
+                    <Upload size={13} />
+                    <span>Upload Wallpaper</span>
+                  </button>
+                </div>
+                {backdropUrl && (
+                  <>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className="mixer-desc" style={{ width: 62 }}>Dimness</span>
+                      <input type="range" className="range-slider" min={0} max={0.9} step={0.05} value={customization.backdropDim} style={{ ["--pct" as string]: `${Math.round((customization.backdropDim / 0.9) * 100)}%` }} onChange={(e) => update({ backdropDim: parseFloat(e.target.value) })} />
+                      <span className="pct-readout tabular-nums" style={{ width: 38 }}>{Math.round(customization.backdropDim * 100)}%</span>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className="mixer-desc" style={{ width: 62 }}>Blur</span>
+                      <input type="range" className="range-slider" min={0} max={12} step={1} value={customization.backdropBlur} style={{ ["--pct" as string]: `${Math.round((customization.backdropBlur / 12) * 100)}%` }} onChange={(e) => update({ backdropBlur: parseFloat(e.target.value) })} />
+                      <span className="pct-readout tabular-nums" style={{ width: 38 }}>{customization.backdropBlur}px</span>
+                    </div>
+                    <div>
+                      <div className="mixer-desc" style={{ marginBottom: 4 }}>Live Overlay Strength</div>
+                      <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                        {(["subtle", "balanced", "vivid"] as BackdropOverlayStrength[]).map((lv) => (
+                          <button key={lv} type="button" className={`neural-btn${customization.backdropOverlayStrength === lv ? " active" : ""}`} style={{ textTransform: "capitalize", padding: "5px 4px", fontSize: 11 }} onClick={() => update({ backdropOverlayStrength: lv })}>
+                            {lv}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                      <button type="button" className={`dock-pill-btn${customization.useCustomBackdrop ? " active" : ""}`} onClick={() => update({ useCustomBackdrop: !customization.useCustomBackdrop })}>
+                        {customization.useCustomBackdrop ? "Showing Backdrop" : "Hidden"}
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={onClearBackdrop}>
+                        <Trash2 size={13} />
+                        <span>Clear Backdrop</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </>
           )}
 
@@ -523,6 +678,21 @@ export function CustomizeDrawer({
                   <div className="mixer-desc">Hide extra Hz badges &amp; subtitles for pure calm</div>
                 </div>
                 <button type="button" className={`dock-pill-btn${customization.compactHud ? " active" : ""}`} onClick={() => update({ compactHud: !customization.compactHud })}>{customization.compactHud ? "On" : "Off"}</button>
+              </div>
+
+              <div className="mixer-row">
+                <span className="mixer-label">World Pill Indicator</span>
+                <div className="neural-seg" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {([
+                    { id: "icons", label: "Monochrome Icons" },
+                    { id: "theme-dots", label: "Theme Dots" },
+                    { id: "text", label: "Text Only" }
+                  ] as { id: WorldPillStyle; label: string }[]).map((ws) => (
+                    <button key={ws.id} type="button" className={`neural-btn${customization.worldPillStyle === ws.id ? " active" : ""}`} style={{ padding: "5px 4px", fontSize: 10.5 }} onClick={() => update({ worldPillStyle: ws.id })}>
+                      {ws.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </>
           )}

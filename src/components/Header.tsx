@@ -1,64 +1,64 @@
-import {
-  Activity,
-  BarChart3,
-  Bug,
-  Maximize2,
-  Palette,
-  Sparkles,
-  UserCheck,
-  Wind
-} from "lucide-react";
+import { Flame, Moon, Target, User, Wind } from "lucide-react";
 import { PILLAR_ORDER, PILLARS } from "../data/modes";
-import { BUG_REPORT_LABEL, type PublikClientStatus } from "../lib/publik";
+import type { PublikClientStatus } from "../lib/publik";
 import type { PillarId } from "../audio/types";
 
 interface HeaderProps {
   activePillar: PillarId;
   activeOverlay: string | null;
-  sanctuaryActive: boolean;
   publikStatus: PublikClientStatus | null;
   onSelectPillar: (pillar: PillarId) => void;
   onOpenPublik: () => void;
-  onOpenAiStudio: () => void;
-  onOpenCustomize: () => void;
-  onOpenBreathing: () => void;
-  onOpenSignalLab: () => void;
-  onOpenStats: () => void;
-  onToggleSanctuary: () => void;
-  onOpenBugReport: () => void;
 }
+
+const PILLAR_ICONS: Record<PillarId, typeof Target> = {
+  focus: Target,
+  relax: Wind,
+  sleep: Moon,
+  meditate: Flame
+};
 
 export function Header({
   activePillar,
   activeOverlay,
-  sanctuaryActive,
   publikStatus,
   onSelectPillar,
-  onOpenPublik,
-  onOpenAiStudio,
-  onOpenCustomize,
-  onOpenBreathing,
-  onOpenSignalLab,
-  onOpenStats,
-  onToggleSanctuary,
-  onOpenBugReport
+  onOpenPublik
 }: HeaderProps) {
   const activeIdx = Math.max(0, PILLAR_ORDER.indexOf(activePillar));
   const isSignedIn = Boolean(publikStatus?.claimed);
-  const balancePct =
-    publikStatus?.remainingPercent !== null && publikStatus?.remainingPercent !== undefined
-      ? Math.round(publikStatus.remainingPercent)
-      : publikStatus?.prepaidRemainingPercent !== null && publikStatus?.prepaidRemainingPercent !== undefined
-        ? Math.round(publikStatus.prepaidRemainingPercent)
-        : null;
 
   return (
     <header className="app-header">
+      {/* Left Zone: Custom 24x24 waveform SVG mark + NeuroFlow wordmark */}
       <div className="brand-group">
-        <div className="brand-mark brand-mark-orb" aria-hidden="true" />
+        <svg
+          width={24}
+          height={24}
+          viewBox="0 0 24 24"
+          fill="none"
+          className="brand-wave-mark"
+          aria-hidden="true"
+        >
+          <path
+            d="M2.5 12h2.2l1.8-4.6L9.4 17l3.1-10.2L15.6 15l1.9-3h4"
+            stroke="var(--orb-mid)"
+            strokeWidth={2.05}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M4.5 18.2c3.2 1.8 11.8 1.8 15 0"
+            stroke="var(--orb-core)"
+            strokeWidth={1.1}
+            strokeLinecap="round"
+            opacity={0.55}
+          />
+        </svg>
         <span className="brand-name">NeuroFlow</span>
       </div>
 
+      {/* Center Zone: Smoked frosted-glass 4-pillar capsule with spring sliding active pill */}
       <nav className="pillar-switcher-wrap" aria-label="Soundscape modes">
         <div className="pillar-switcher" role="tablist">
           <div
@@ -68,6 +68,7 @@ export function Header({
           />
           {PILLAR_ORDER.map((id, index) => {
             const p = PILLARS[id];
+            const Icon = PILLAR_ICONS[id];
             const isActive = activePillar === id;
             return (
               <button
@@ -80,111 +81,37 @@ export function Header({
                 title={`${p.label} (${index + 1})`}
                 data-hint={`${p.label}: ${p.tagline}`}
               >
-                {p.label}
+                <Icon size={14} strokeWidth={1.75} className="pillar-icon" aria-hidden="true" />
+                <span>{p.label}</span>
               </button>
             );
           })}
         </div>
       </nav>
 
-      <div className="utility-bar">
+      {/* Right Zone: Smoked-glass Sign in with publik / Publik Member pill */}
+      <div className="header-right-zone">
         <button
           type="button"
-          className={`header-pill-btn publik-cta${activeOverlay === "publik" ? " active" : ""}`}
+          className={`publik-glass-pill${activeOverlay === "publik" ? " active" : ""}${isSignedIn ? " signed-in" : ""}`}
           onClick={onOpenPublik}
           aria-label={isSignedIn ? `Signed in as ${publikStatus?.handle ?? "member"}` : "Sign in with publik"}
           title={isSignedIn ? "Flow Club & Account" : "Sign in with publik"}
-          data-hint="Unlock Flow Club themes, orb styles & AI Studio"
+          data-hint="Member unlocks are 100% free with a Publik account"
         >
-          <UserCheck size={14} />
-          <span className="hide-label-mobile">
-            {isSignedIn ? `@${publikStatus?.handle || "member"}` : "Sign in with publik"}
-          </span>
-          {isSignedIn && balancePct !== null && (
-            <span className="tabular-nums" style={{ opacity: 0.78, fontSize: 11 }}>
-              {balancePct}%
-            </span>
+          {isSignedIn ? (
+            <>
+              <span className="publik-live-dot" aria-hidden="true" />
+              <span className="publik-handle">@{publikStatus?.handle || "member"}</span>
+              <span className="publik-member-chip">Publik Member</span>
+            </>
+          ) : (
+            <>
+              <User size={13} strokeWidth={1.85} aria-hidden="true" />
+              <span className="publik-label-desktop">Sign in with publik</span>
+              <span className="publik-label-mobile">Sign in</span>
+            </>
           )}
-        </button>
-
-        <button
-          type="button"
-          className={`header-pill-btn ai-cta${activeOverlay === "ai" ? " active" : ""}`}
-          onClick={onOpenAiStudio}
-          aria-label="AI Studio"
-          title="AI Studio (A)"
-          data-hint="Mood-to-Mix, Live Remixer, Session Journeys & Backdrop Art"
-        >
-          <Sparkles size={14} />
-          <span className="hide-label-tablet hide-label-mobile">AI Studio</span>
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn${activeOverlay === "customize" ? " active" : ""}`}
-          onClick={onOpenCustomize}
-          aria-label="Customize Studio"
-          title="Customize (C)"
-          data-hint="Themes, orbs, atmospheres & surface feel"
-        >
-          <Palette size={15} />
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn icon-btn-hide-mobile${activeOverlay === "breathing" ? " active" : ""}`}
-          onClick={onOpenBreathing}
-          aria-label="Guided breathing"
-          title="Breathing (B)"
-          data-hint="Guided breathing pacer synced to the orb"
-        >
-          <Wind size={15} />
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn icon-btn-hide-mobile${activeOverlay === "signal" ? " active" : ""}`}
-          onClick={onOpenSignalLab}
-          aria-label="Signal Lab"
-          title="Signal Lab (L)"
-          data-hint="Live waveform, spectrum, pulse & stereo view"
-        >
-          <Activity size={15} />
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn${activeOverlay === "stats" ? " active" : ""}`}
-          onClick={onOpenStats}
-          aria-label="Stats and Flow Club"
-          title="Stats & Flow Club"
-          data-hint="Session history, milestones & member perks"
-        >
-          <BarChart3 size={15} />
-        </button>
-
-        <button
-          type="button"
-          className={`icon-btn icon-btn-hide-mobile${sanctuaryActive ? " active" : ""}`}
-          onClick={onToggleSanctuary}
-          aria-label="Sanctuary fullscreen mode"
-          title="Sanctuary Mode (F)"
-          data-hint="Minimal fullscreen focus room"
-        >
-          <Maximize2 size={14} />
-        </button>
-
-        {/* Protected Report a Bug button — kept visible across all viewports */}
-        <button
-          type="button"
-          className={`icon-btn icon-btn-bug${activeOverlay === "bug" ? " active" : ""}`}
-          onClick={onOpenBugReport}
-          aria-label={BUG_REPORT_LABEL}
-          title={BUG_REPORT_LABEL}
-          data-hint={BUG_REPORT_LABEL}
-        >
-          <Bug size={14} />
-          <span className="bug-label">{BUG_REPORT_LABEL}</span>
         </button>
       </div>
     </header>

@@ -6,369 +6,595 @@ import type {
   MusicDensity,
   OrbStyleId,
   SessionStats,
+  ThemeLightingRig,
   ThemePreset,
   UiSoundPack
 } from "../audio/types";
+import { hexToRgb } from "../lib/colorHarmony";
+
+function buildTheme(
+  id: string,
+  name: string,
+  description: string,
+  lighting: ThemeLightingRig,
+  memberOnly?: boolean
+): ThemePreset {
+  return {
+    id,
+    name,
+    description,
+    memberOnly,
+    bgBase: lighting.bgBase,
+    surfaceTint: lighting.glassTint,
+    accent: lighting.orbMid,
+    accentSecondary: lighting.orbEdge,
+    orbCore: lighting.orbCore,
+    orbPalette: [
+      hexToRgb(lighting.orbCore),
+      hexToRgb(lighting.orbMid),
+      hexToRgb(lighting.orbEdge)
+    ],
+    gradient: [lighting.bgBase, lighting.orbMid, lighting.orbEdge],
+    lighting
+  };
+}
 
 // 28 vivid visual themes: 14 free core + 14 Member · Free ($0 with Publik sign-in)
+// Every theme carries a unique 12-slot ThemeLightingRig with cinema split lighting.
 export const THEME_PRESETS: ThemePreset[] = [
   // ==================== 14 FREE CORE THEMES ====================
-  {
-    id: "obsidian-indigo",
-    name: "Obsidian Indigo",
-    description: "Deep midnight slate with crisp indigo glow",
-    bgBase: "#070914",
-    surfaceTint: "#10162c",
-    accent: "#6366f1",
-    accentSecondary: "#38bdf8",
-    orbCore: "#818cf8",
-    orbPalette: [[99, 102, 241], [56, 189, 248], [129, 140, 248]],
-    gradient: ["#070914", "#4338ca", "#38bdf8"]
-  },
-  {
-    id: "kyoto-jade",
-    name: "Kyoto Jade",
-    description: "Rich emerald sanctuary green and luminous jade",
-    bgBase: "#041510",
-    surfaceTint: "#08271d",
-    accent: "#10b981",
-    accentSecondary: "#34d399",
-    orbCore: "#22c55e",
-    orbPalette: [[16, 185, 129], [52, 211, 153], [5, 150, 105]],
-    gradient: ["#041510", "#059669", "#34d399"]
-  },
-  {
-    id: "midnight-rose",
-    name: "Midnight Rose",
-    description: "Unmistakable crimson velvet and vivid rose glow",
-    bgBase: "#18060f",
-    surfaceTint: "#2d0b1c",
-    accent: "#f43f5e",
-    accentSecondary: "#ff6b9d",
-    orbCore: "#e11d48",
-    orbPalette: [[244, 63, 94], [255, 107, 157], [190, 18, 60]],
-    gradient: ["#18060f", "#be123c", "#ff6b9d"]
-  },
-  {
-    id: "cyber-teal",
-    name: "Cyber Teal",
-    description: "Electric cyan clarity over deep carbon glass",
-    bgBase: "#031418",
-    surfaceTint: "#07262e",
-    accent: "#06b6d4",
-    accentSecondary: "#22d3ee",
-    orbCore: "#00e5ff",
-    orbPalette: [[6, 182, 212], [34, 211, 238], [0, 229, 255]],
-    gradient: ["#031418", "#0891b2", "#22d3ee"]
-  },
-  {
-    id: "nordic-slate",
-    name: "Nordic Slate",
-    description: "Cool stone minimalist slate with frosty silver",
-    bgBase: "#0b1016",
-    surfaceTint: "#16202b",
-    accent: "#64748b",
-    accentSecondary: "#cbd5e1",
-    orbCore: "#94a3b8",
-    orbPalette: [[100, 116, 139], [203, 213, 225], [71, 85, 105]],
-    gradient: ["#0b1016", "#475569", "#94a3b8"]
-  },
-  {
-    id: "matcha-calm",
-    name: "Matcha Calm",
-    description: "Botanical tea-leaf lime and sunlit moss",
-    bgBase: "#0d1606",
-    surfaceTint: "#18290b",
-    accent: "#84cc16",
-    accentSecondary: "#bef264",
-    orbCore: "#a3e635",
-    orbPalette: [[132, 204, 22], [190, 242, 100], [101, 163, 13]],
-    gradient: ["#0d1606", "#4d7c0f", "#a3e635"]
-  },
-  {
-    id: "deep-abyss",
-    name: "Deep Abyss",
-    description: "Ocean trench cobalt and bright marine shimmer",
-    bgBase: "#030918",
-    surfaceTint: "#081734",
-    accent: "#3b82f6",
-    accentSecondary: "#60a5fa",
-    orbCore: "#2563eb",
-    orbPalette: [[59, 130, 246], [96, 165, 250], [29, 78, 216]],
-    gradient: ["#030918", "#1d4ed8", "#60a5fa"]
-  },
-  {
-    id: "warm-sepia-night",
-    name: "Warm Sepia Night",
-    description: "Candlelit copper parchment for tired eyes",
-    bgBase: "#160f07",
-    surfaceTint: "#2a1c0e",
-    accent: "#d97706",
-    accentSecondary: "#f6bd78",
-    orbCore: "#ea8c22",
-    orbPalette: [[217, 119, 6], [246, 189, 120], [146, 64, 14]],
-    gradient: ["#160f07", "#92400e", "#f6bd78"]
-  },
-  {
-    id: "lavender-fog",
-    name: "Lavender Fog",
-    description: "Dreamy twilight violet and radiant lilac mist",
-    bgBase: "#11081c",
-    surfaceTint: "#211035",
-    accent: "#a855f7",
-    accentSecondary: "#d8b4fe",
-    orbCore: "#9333ea",
-    orbPalette: [[168, 85, 247], [216, 180, 254], [126, 34, 206]],
-    gradient: ["#11081c", "#7e22ce", "#d8b4fe"]
-  },
-  {
-    id: "pure-oled-black",
-    name: "Pure OLED Black",
-    description: "True zero-light black for battery & sleep",
-    bgBase: "#000000",
-    surfaceTint: "#0b0b0f",
-    accent: "#a1a1aa",
-    accentSecondary: "#f4f4f5",
-    orbCore: "#71717a",
-    orbPalette: [[161, 161, 170], [228, 228, 231], [82, 82, 91]],
-    gradient: ["#000000", "#18181b", "#52525b"]
-  },
-  {
-    id: "forest-canopy",
-    name: "Forest Canopy",
-    description: "Deep evergreen pine and warm fern radiance",
-    bgBase: "#061409",
-    surfaceTint: "#0d2812",
-    accent: "#22c55e",
-    accentSecondary: "#86efac",
-    orbCore: "#16a34a",
-    orbPalette: [[34, 197, 94], [134, 239, 172], [21, 128, 61]],
-    gradient: ["#061409", "#15803d", "#4ade80"]
-  },
-  {
-    id: "sunset-coral",
-    name: "Sunset Coral",
-    description: "Bright coral horizon fading into warm peach",
-    bgBase: "#1a0907",
-    surfaceTint: "#2f110d",
-    accent: "#fb7185",
-    accentSecondary: "#fdba74",
-    orbCore: "#f97316",
-    orbPalette: [[251, 113, 133], [253, 186, 116], [234, 88, 12]],
-    gradient: ["#1a0907", "#e11d48", "#fb923c"]
-  },
-  {
-    id: "monochrome-ink",
-    name: "Monochrome Ink",
-    description: "Crisp gallery silver and obsidian charcoal",
-    bgBase: "#09090b",
-    surfaceTint: "#18181b",
-    accent: "#e4e4e7",
-    accentSecondary: "#a1a1aa",
-    orbCore: "#d4d4d8",
-    orbPalette: [[228, 228, 231], [161, 161, 170], [113, 113, 122]],
-    gradient: ["#09090b", "#3f3f46", "#d4d4d8"]
-  },
-  {
-    id: "cobalt-electric",
-    name: "Cobalt Electric",
-    description: "Sharp royal sapphire and sky pulse clarity",
-    bgBase: "#040a1a",
-    surfaceTint: "#0b193b",
-    accent: "#2563eb",
-    accentSecondary: "#38bdf8",
-    orbCore: "#3b82f6",
-    orbPalette: [[37, 99, 235], [56, 189, 248], [29, 78, 216]],
-    gradient: ["#040a1a", "#1d4ed8", "#38bdf8"]
-  },
+  buildTheme(
+    "obsidian-indigo",
+    "Obsidian Indigo",
+    "Deep midnight slate with crisp indigo glow",
+    {
+      orbCore: "#c4b5fd",
+      orbMid: "#6366f1",
+      orbEdge: "#a855f7",
+      bgBase: "#070713",
+      glassTint: "#15142d",
+      sceneKeyLight: "#ffd29d",
+      sceneAmbientShadow: "#12112a",
+      contrastWeather: "#bae6fd",
+      contrastBokeh: "#fde68a",
+      dustTint: "#e0e7ff",
+      rimGlow: "#818cf8",
+      textGlow: "#a5b4fc"
+    }
+  ),
+  buildTheme(
+    "kyoto-jade",
+    "Kyoto Jade",
+    "Rich emerald sanctuary green and luminous jade",
+    {
+      orbCore: "#a7f3d0",
+      orbMid: "#10b981",
+      orbEdge: "#22d3ee",
+      bgBase: "#04110c",
+      glassTint: "#0b241a",
+      sceneKeyLight: "#fcd38d",
+      sceneAmbientShadow: "#0c2119",
+      contrastWeather: "#dbeafe",
+      contrastBokeh: "#fde68a",
+      dustTint: "#d1fae5",
+      rimGlow: "#34d399",
+      textGlow: "#6ee7b7"
+    }
+  ),
+  buildTheme(
+    "midnight-rose",
+    "Midnight Rose",
+    "Unmistakable crimson velvet and vivid rose glow",
+    {
+      orbCore: "#fecdd3",
+      orbMid: "#e11d48",
+      orbEdge: "#c026d3",
+      bgBase: "#14050b",
+      glassTint: "#2c0c18",
+      sceneKeyLight: "#ff9cb8",
+      sceneAmbientShadow: "#260a15",
+      contrastWeather: "#99f6e4",
+      contrastBokeh: "#ffd6a5",
+      dustTint: "#ffe4e6",
+      rimGlow: "#fb7185",
+      textGlow: "#fda4af"
+    }
+  ),
+  buildTheme(
+    "cyber-teal",
+    "Cyber Teal",
+    "Electric cyan clarity over deep carbon glass",
+    {
+      orbCore: "#a5f3fc",
+      orbMid: "#06b6d4",
+      orbEdge: "#3b82f6",
+      bgBase: "#030e14",
+      glassTint: "#07212e",
+      sceneKeyLight: "#67e8f9",
+      sceneAmbientShadow: "#081e29",
+      contrastWeather: "#f9a8d4",
+      contrastBokeh: "#fde68a",
+      dustTint: "#cffafe",
+      rimGlow: "#22d3ee",
+      textGlow: "#67e8f9"
+    }
+  ),
+  buildTheme(
+    "nordic-slate",
+    "Nordic Slate",
+    "Cool stone minimalist slate with frosty silver",
+    {
+      orbCore: "#e2e8f0",
+      orbMid: "#64748b",
+      orbEdge: "#38bdf8",
+      bgBase: "#070b10",
+      glassTint: "#141d28",
+      sceneKeyLight: "#f7c98f",
+      sceneAmbientShadow: "#131c26",
+      contrastWeather: "#cbd5e1",
+      contrastBokeh: "#fef08a",
+      dustTint: "#e2e8f0",
+      rimGlow: "#94a3b8",
+      textGlow: "#cbd5e1"
+    }
+  ),
+  buildTheme(
+    "matcha-calm",
+    "Matcha Calm",
+    "Botanical tea-leaf lime and sunlit moss",
+    {
+      orbCore: "#ecfccb",
+      orbMid: "#84cc16",
+      orbEdge: "#14b8a6",
+      bgBase: "#080f05",
+      glassTint: "#15240d",
+      sceneKeyLight: "#fde68a",
+      sceneAmbientShadow: "#15210e",
+      contrastWeather: "#cbd5e1",
+      contrastBokeh: "#fed7aa",
+      dustTint: "#ecfccb",
+      rimGlow: "#a3e635",
+      textGlow: "#bef264"
+    }
+  ),
+  buildTheme(
+    "deep-abyss",
+    "Deep Abyss",
+    "Ocean trench cobalt and bright marine shimmer",
+    {
+      orbCore: "#93c5fd",
+      orbMid: "#2563eb",
+      orbEdge: "#06b6d4",
+      bgBase: "#020814",
+      glassTint: "#071730",
+      sceneKeyLight: "#7dd3fc",
+      sceneAmbientShadow: "#061429",
+      contrastWeather: "#e0f2fe",
+      contrastBokeh: "#fed7aa",
+      dustTint: "#bae6fd",
+      rimGlow: "#60a5fa",
+      textGlow: "#93c5fd"
+    }
+  ),
+  buildTheme(
+    "warm-sepia-night",
+    "Warm Sepia Night",
+    "Candlelit copper parchment for tired eyes",
+    {
+      orbCore: "#ffe1b5",
+      orbMid: "#d97724",
+      orbEdge: "#c2414c",
+      bgBase: "#140b07",
+      glassTint: "#2b1810",
+      sceneKeyLight: "#ffc77a",
+      sceneAmbientShadow: "#23140e",
+      contrastWeather: "#7da3bf",
+      contrastBokeh: "#ffd89b",
+      dustTint: "#ffe4b5",
+      rimGlow: "#e89852",
+      textGlow: "#f8c88c"
+    }
+  ),
+  buildTheme(
+    "lavender-fog",
+    "Lavender Fog",
+    "Dreamy twilight violet and radiant lilac mist",
+    {
+      orbCore: "#f5d0fe",
+      orbMid: "#a855f7",
+      orbEdge: "#6366f1",
+      bgBase: "#0d0716",
+      glassTint: "#1e1033",
+      sceneKeyLight: "#f0abfc",
+      sceneAmbientShadow: "#1a0f2c",
+      contrastWeather: "#a7f3d0",
+      contrastBokeh: "#fef08a",
+      dustTint: "#f3e8ff",
+      rimGlow: "#c084fc",
+      textGlow: "#d8b4fe"
+    }
+  ),
+  buildTheme(
+    "pure-oled-black",
+    "Pure OLED Black",
+    "True zero-light black for battery & sleep",
+    {
+      orbCore: "#e4e4e7",
+      orbMid: "#71717a",
+      orbEdge: "#3f3f46",
+      bgBase: "#000000",
+      glassTint: "#0a0a0c",
+      sceneKeyLight: "#f4f4f5",
+      sceneAmbientShadow: "#050507",
+      contrastWeather: "#a1a1aa",
+      contrastBokeh: "#fef3c7",
+      dustTint: "#d4d4d8",
+      rimGlow: "#a1a1aa",
+      textGlow: "#e4e4e7"
+    }
+  ),
+  buildTheme(
+    "forest-canopy",
+    "Forest Canopy",
+    "Deep evergreen pine and warm fern radiance",
+    {
+      orbCore: "#bbf7d0",
+      orbMid: "#16a34a",
+      orbEdge: "#0d9488",
+      bgBase: "#051107",
+      glassTint: "#0c2310",
+      sceneKeyLight: "#fde68a",
+      sceneAmbientShadow: "#0a1f0e",
+      contrastWeather: "#e0e7ff",
+      contrastBokeh: "#fed7aa",
+      dustTint: "#dcfce7",
+      rimGlow: "#4ade80",
+      textGlow: "#86efac"
+    }
+  ),
+  buildTheme(
+    "sunset-coral",
+    "Sunset Coral",
+    "Bright coral horizon fading into warm peach",
+    {
+      orbCore: "#ffd6cc",
+      orbMid: "#f97352",
+      orbEdge: "#e11d74",
+      bgBase: "#150706",
+      glassTint: "#2b100d",
+      sceneKeyLight: "#ffbe8f",
+      sceneAmbientShadow: "#240d0a",
+      contrastWeather: "#93c5fd",
+      contrastBokeh: "#fef08a",
+      dustTint: "#ffe4d6",
+      rimGlow: "#fb7185",
+      textGlow: "#fda4af"
+    }
+  ),
+  buildTheme(
+    "monochrome-ink",
+    "Monochrome Ink",
+    "Crisp gallery silver and obsidian charcoal",
+    {
+      orbCore: "#f4f4f5",
+      orbMid: "#9ca3af",
+      orbEdge: "#64748b",
+      bgBase: "#08080a",
+      glassTint: "#16161b",
+      sceneKeyLight: "#e5e7eb",
+      sceneAmbientShadow: "#121217",
+      contrastWeather: "#bae6fd",
+      contrastBokeh: "#fef3c7",
+      dustTint: "#f3f4f6",
+      rimGlow: "#d4d4d8",
+      textGlow: "#e4e4e7"
+    }
+  ),
+  buildTheme(
+    "cobalt-electric",
+    "Cobalt Electric",
+    "Sharp royal sapphire and sky pulse clarity",
+    {
+      orbCore: "#bfdbfe",
+      orbMid: "#3b82f6",
+      orbEdge: "#8b5cf6",
+      bgBase: "#030816",
+      glassTint: "#0a1634",
+      sceneKeyLight: "#ffd6a5",
+      sceneAmbientShadow: "#08122b",
+      contrastWeather: "#fde68a",
+      contrastBokeh: "#fed7aa",
+      dustTint: "#dbeafe",
+      rimGlow: "#38bdf8",
+      textGlow: "#60a5fa"
+    }
+  ),
 
   // ==================== 14 MEMBER · FREE THEMES ($0 with Publik sign-in) ====================
-  {
-    id: "ember-velvet",
-    name: "Ember Velvet",
-    description: "Glowing hearth orange and rich amber sparks",
-    memberOnly: true,
-    bgBase: "#1a0803",
-    surfaceTint: "#301006",
-    accent: "#f97316",
-    accentSecondary: "#fbbf24",
-    orbCore: "#ea580c",
-    orbPalette: [[249, 115, 22], [251, 191, 36], [194, 65, 12]],
-    gradient: ["#1a0803", "#c2410c", "#fbbf24"]
-  },
-  {
-    id: "sakura-dusk",
-    name: "Sakura Dusk",
-    description: "Bright blossom pink and twilight orchid",
-    memberOnly: true,
-    bgBase: "#1a0718",
-    surfaceTint: "#300d2d",
-    accent: "#ec4899",
-    accentSecondary: "#f9a8d4",
-    orbCore: "#f472b6",
-    orbPalette: [[236, 72, 153], [249, 168, 212], [168, 85, 247]],
-    gradient: ["#1a0718", "#be185d", "#c084fc"]
-  },
-  {
-    id: "solar-gold",
-    name: "Solar Gold",
-    description: "Radiant sunlit gold over warm dark bronze",
-    memberOnly: true,
-    bgBase: "#181103",
-    surfaceTint: "#2e2006",
-    accent: "#f59e0b",
-    accentSecondary: "#fde047",
-    orbCore: "#eab308",
-    orbPalette: [[245, 158, 11], [253, 224, 71], [217, 119, 6]],
-    gradient: ["#181103", "#b45309", "#facc15"]
-  },
-  {
-    id: "aurora-prism",
-    name: "Aurora Prism",
-    description: "Vivid polar teal melting into electric violet",
-    memberOnly: true,
-    bgBase: "#051214",
-    surfaceTint: "#0b2429",
-    accent: "#14b8a6",
-    accentSecondary: "#c084fc",
-    orbCore: "#2dd4bf",
-    orbPalette: [[20, 184, 166], [192, 132, 252], [45, 212, 191]],
-    gradient: ["#051214", "#0f766e", "#a855f7"]
-  },
-  {
-    id: "crimson-noir",
-    name: "Crimson Noir",
-    description: "Dramatic ruby red over deep velvet obsidian",
-    memberOnly: true,
-    bgBase: "#180406",
-    surfaceTint: "#2e080c",
-    accent: "#ef4444",
-    accentSecondary: "#fca5a5",
-    orbCore: "#dc2626",
-    orbPalette: [[239, 68, 68], [252, 165, 165], [185, 28, 28]],
-    gradient: ["#180406", "#b91c1c", "#fb7185"]
-  },
-  {
-    id: "tokyo-neon",
-    name: "Tokyo Neon",
-    description: "Rain-soaked hot magenta and electric cyan",
-    memberOnly: true,
-    bgBase: "#14051a",
-    surfaceTint: "#260930",
-    accent: "#ff2e93",
-    accentSecondary: "#00f0ff",
-    orbCore: "#f43f5e",
-    orbPalette: [[255, 46, 147], [0, 240, 255], [192, 38, 211]],
-    gradient: ["#14051a", "#db2777", "#00e5ff"]
-  },
-  {
-    id: "amethyst-royal",
-    name: "Amethyst Royal",
-    description: "Rich jewel-tone plum and radiant magenta",
-    memberOnly: true,
-    bgBase: "#13061d",
-    surfaceTint: "#240b36",
-    accent: "#c026d3",
-    accentSecondary: "#f0abfc",
-    orbCore: "#a855f7",
-    orbPalette: [[192, 38, 211], [240, 171, 252], [126, 34, 206]],
-    gradient: ["#13061d", "#86198f", "#e879f9"]
-  },
-  {
-    id: "sahara-amber",
-    name: "Sahara Amber",
-    description: "Desert dune terracotta and warm honey light",
-    memberOnly: true,
-    bgBase: "#1a0c05",
-    surfaceTint: "#2f170a",
-    accent: "#ea580c",
-    accentSecondary: "#fdba74",
-    orbCore: "#f59e0b",
-    orbPalette: [[234, 88, 12], [253, 186, 116], [180, 83, 9]],
-    gradient: ["#1a0c05", "#9a3412", "#fb923c"]
-  },
-  {
-    id: "mint-vapor",
-    name: "Mint Vapor",
-    description: "Crisp spearmint radiance with bright seafoam",
-    memberOnly: true,
-    bgBase: "#041612",
-    surfaceTint: "#082b23",
-    accent: "#2dd4bf",
-    accentSecondary: "#99f6e4",
-    orbCore: "#10b981",
-    orbPalette: [[45, 212, 191], [153, 246, 228], [20, 184, 166]],
-    gradient: ["#041612", "#0d9488", "#5eead4"]
-  },
-  {
-    id: "ultraviolet-pulse",
-    name: "Ultraviolet Pulse",
-    description: "Vibrant neon violet with bright orchid energy",
-    memberOnly: true,
-    bgBase: "#0f051c",
-    surfaceTint: "#1e0b36",
-    accent: "#8b5cf6",
-    accentSecondary: "#e879f9",
-    orbCore: "#a855f7",
-    orbPalette: [[139, 92, 246], [232, 121, 249], [109, 40, 217]],
-    gradient: ["#0f051c", "#6d28d9", "#d946ef"]
-  },
-  {
-    id: "jade-oled",
-    name: "Jade OLED",
-    description: "Pure black display lit by vivid emerald lines",
-    memberOnly: true,
-    bgBase: "#000000",
-    surfaceTint: "#04120c",
-    accent: "#10b981",
-    accentSecondary: "#6ee7b7",
-    orbCore: "#059669",
-    orbPalette: [[16, 185, 129], [110, 231, 183], [5, 150, 105]],
-    gradient: ["#000000", "#065f46", "#34d399"]
-  },
-  {
-    id: "rose-oled",
-    name: "Rose OLED",
-    description: "Pure black display lit by glowing ruby rose",
-    memberOnly: true,
-    bgBase: "#000000",
-    surfaceTint: "#14040a",
-    accent: "#f43f5e",
-    accentSecondary: "#fda4af",
-    orbCore: "#e11d48",
-    orbPalette: [[244, 63, 94], [253, 164, 175], [190, 18, 60]],
-    gradient: ["#000000", "#9f1239", "#fb7185"]
-  },
-  {
-    id: "golden-hour",
-    name: "Golden Hour",
-    description: "Warm tangerine sunset melting into sunlit rose",
-    memberOnly: true,
-    bgBase: "#1a0b08",
-    surfaceTint: "#30150e",
-    accent: "#f59e0b",
-    accentSecondary: "#fb7185",
-    orbCore: "#fb923c",
-    orbPalette: [[245, 158, 11], [251, 113, 133], [234, 88, 12]],
-    gradient: ["#1a0b08", "#d97706", "#f43f5e"]
-  },
-  {
-    id: "glacial-prism",
-    name: "Glacial Prism",
-    description: "Bright arctic turquoise with shimmering lime",
-    memberOnly: true,
-    bgBase: "#041416",
-    surfaceTint: "#08272b",
-    accent: "#06b6d4",
-    accentSecondary: "#a3e635",
-    orbCore: "#22d3ee",
-    orbPalette: [[6, 182, 212], [163, 230, 53], [34, 211, 238]],
-    gradient: ["#041416", "#0891b2", "#84cc16"]
-  }
+  buildTheme(
+    "ember-velvet",
+    "Ember Velvet",
+    "Glowing hearth orange and rich amber sparks",
+    {
+      orbCore: "#ffd296",
+      orbMid: "#f97316",
+      orbEdge: "#f43f5e",
+      bgBase: "#130805",
+      glassTint: "#2a130b",
+      sceneKeyLight: "#ffb366",
+      sceneAmbientShadow: "#24110b",
+      contrastWeather: "#7fb2d9",
+      contrastBokeh: "#ffd79a",
+      dustTint: "#ffcf8f",
+      rimGlow: "#fb923c",
+      textGlow: "#fdba74"
+    },
+    true
+  ),
+  buildTheme(
+    "sakura-dusk",
+    "Sakura Dusk",
+    "Bright blossom pink and twilight orchid",
+    {
+      orbCore: "#ffd1e8",
+      orbMid: "#f472b6",
+      orbEdge: "#a78bfa",
+      bgBase: "#130711",
+      glassTint: "#281123",
+      sceneKeyLight: "#ffb8d9",
+      sceneAmbientShadow: "#240f20",
+      contrastWeather: "#a5f3fc",
+      contrastBokeh: "#fde68a",
+      dustTint: "#fce7f3",
+      rimGlow: "#f472b6",
+      textGlow: "#f9a8d4"
+    },
+    true
+  ),
+  buildTheme(
+    "solar-gold",
+    "Solar Gold",
+    "Radiant sunlit gold over warm dark bronze",
+    {
+      orbCore: "#fef08a",
+      orbMid: "#f59e0b",
+      orbEdge: "#ef4444",
+      bgBase: "#120b03",
+      glassTint: "#2a1a07",
+      sceneKeyLight: "#fcd34d",
+      sceneAmbientShadow: "#231708",
+      contrastWeather: "#93c5fd",
+      contrastBokeh: "#fff3b0",
+      dustTint: "#fef3c7",
+      rimGlow: "#fbbf24",
+      textGlow: "#fde047"
+    },
+    true
+  ),
+  buildTheme(
+    "aurora-prism",
+    "Aurora Prism",
+    "Vivid polar teal melting into electric violet",
+    {
+      orbCore: "#a7f3d0",
+      orbMid: "#38bdf8",
+      orbEdge: "#e879f9",
+      bgBase: "#050a14",
+      glassTint: "#0e192e",
+      sceneKeyLight: "#5eead4",
+      sceneAmbientShadow: "#0c172b",
+      contrastWeather: "#e0f2fe",
+      contrastBokeh: "#f9a8d4",
+      dustTint: "#ccfbf1",
+      rimGlow: "#34d399",
+      textGlow: "#7dd3fc"
+    },
+    true
+  ),
+  buildTheme(
+    "crimson-noir",
+    "Crimson Noir",
+    "Dramatic ruby red over deep velvet obsidian",
+    {
+      orbCore: "#fecaca",
+      orbMid: "#dc2626",
+      orbEdge: "#db2777",
+      bgBase: "#140305",
+      glassTint: "#2a070b",
+      sceneKeyLight: "#fca5a5",
+      sceneAmbientShadow: "#220609",
+      contrastWeather: "#a5f3fc",
+      contrastBokeh: "#fde68a",
+      dustTint: "#fee2e2",
+      rimGlow: "#f87171",
+      textGlow: "#fca5a5"
+    },
+    true
+  ),
+  buildTheme(
+    "tokyo-neon",
+    "Tokyo Neon",
+    "Rain-soaked hot magenta and electric cyan",
+    {
+      orbCore: "#ffc4e5",
+      orbMid: "#ff2e93",
+      orbEdge: "#9333ea",
+      bgBase: "#110416",
+      glassTint: "#23092c",
+      sceneKeyLight: "#ff7ac3",
+      sceneAmbientShadow: "#1d0724",
+      contrastWeather: "#22d3ee",
+      contrastBokeh: "#fef08a",
+      dustTint: "#fbcfe8",
+      rimGlow: "#f43f5e",
+      textGlow: "#f472b6"
+    },
+    true
+  ),
+  buildTheme(
+    "amethyst-royal",
+    "Amethyst Royal",
+    "Rich jewel-tone plum and radiant magenta",
+    {
+      orbCore: "#f5d0fe",
+      orbMid: "#c026d3",
+      orbEdge: "#7c3aed",
+      bgBase: "#100519",
+      glassTint: "#210a32",
+      sceneKeyLight: "#f0abfc",
+      sceneAmbientShadow: "#1b0829",
+      contrastWeather: "#86efac",
+      contrastBokeh: "#fde68a",
+      dustTint: "#fae8ff",
+      rimGlow: "#e879f9",
+      textGlow: "#f0abfc"
+    },
+    true
+  ),
+  buildTheme(
+    "sahara-amber",
+    "Sahara Amber",
+    "Desert dune terracotta and warm honey light",
+    {
+      orbCore: "#fed7aa",
+      orbMid: "#ea580c",
+      orbEdge: "#ca8a04",
+      bgBase: "#150a04",
+      glassTint: "#2b1509",
+      sceneKeyLight: "#fdba74",
+      sceneAmbientShadow: "#241107",
+      contrastWeather: "#7dd3fc",
+      contrastBokeh: "#fef08a",
+      dustTint: "#ffedd5",
+      rimGlow: "#fb923c",
+      textGlow: "#fdba74"
+    },
+    true
+  ),
+  buildTheme(
+    "mint-vapor",
+    "Mint Vapor",
+    "Crisp spearmint radiance with bright seafoam",
+    {
+      orbCore: "#ccfbf1",
+      orbMid: "#14b8a6",
+      orbEdge: "#38bdf8",
+      bgBase: "#03120f",
+      glassTint: "#07251f",
+      sceneKeyLight: "#fde68a",
+      sceneAmbientShadow: "#061e19",
+      contrastWeather: "#fecdd3",
+      contrastBokeh: "#fef08a",
+      dustTint: "#d1fae5",
+      rimGlow: "#2dd4bf",
+      textGlow: "#5eead4"
+    },
+    true
+  ),
+  buildTheme(
+    "ultraviolet-pulse",
+    "Ultraviolet Pulse",
+    "Vibrant neon violet with bright orchid energy",
+    {
+      orbCore: "#ddd6fe",
+      orbMid: "#7c3aed",
+      orbEdge: "#d946ef",
+      bgBase: "#0c0418",
+      glassTint: "#1a0a30",
+      sceneKeyLight: "#c4b5fd",
+      sceneAmbientShadow: "#150828",
+      contrastWeather: "#bef264",
+      contrastBokeh: "#fde68a",
+      dustTint: "#ede9fe",
+      rimGlow: "#a78bfa",
+      textGlow: "#c4b5fd"
+    },
+    true
+  ),
+  buildTheme(
+    "jade-oled",
+    "Jade OLED",
+    "Pure black display lit by vivid emerald lines",
+    {
+      orbCore: "#a7f3d0",
+      orbMid: "#059669",
+      orbEdge: "#06b6d4",
+      bgBase: "#000000",
+      glassTint: "#04120c",
+      sceneKeyLight: "#6ee7b7",
+      sceneAmbientShadow: "#030e09",
+      contrastWeather: "#fda4af",
+      contrastBokeh: "#fef08a",
+      dustTint: "#d1fae5",
+      rimGlow: "#10b981",
+      textGlow: "#34d399"
+    },
+    true
+  ),
+  buildTheme(
+    "rose-oled",
+    "Rose OLED",
+    "Pure black display lit by glowing ruby rose",
+    {
+      orbCore: "#fecdd3",
+      orbMid: "#f43f5e",
+      orbEdge: "#a855f7",
+      bgBase: "#000000",
+      glassTint: "#14040a",
+      sceneKeyLight: "#fda4af",
+      sceneAmbientShadow: "#0f0308",
+      contrastWeather: "#67e8f9",
+      contrastBokeh: "#fde68a",
+      dustTint: "#ffe4e6",
+      rimGlow: "#fb7185",
+      textGlow: "#fda4af"
+    },
+    true
+  ),
+  buildTheme(
+    "golden-hour",
+    "Golden Hour",
+    "Warm tangerine sunset melting into sunlit rose",
+    {
+      orbCore: "#fde68a",
+      orbMid: "#fb923c",
+      orbEdge: "#f43f5e",
+      bgBase: "#160906",
+      glassTint: "#2d130d",
+      sceneKeyLight: "#fcd34d",
+      sceneAmbientShadow: "#250f0a",
+      contrastWeather: "#818cf8",
+      contrastBokeh: "#fef3c7",
+      dustTint: "#fef3c7",
+      rimGlow: "#f59e0b",
+      textGlow: "#fbbf24"
+    },
+    true
+  ),
+  buildTheme(
+    "glacial-prism",
+    "Glacial Prism",
+    "Bright arctic turquoise with shimmering lime",
+    {
+      orbCore: "#cffafe",
+      orbMid: "#0891b2",
+      orbEdge: "#22c55e",
+      bgBase: "#031012",
+      glassTint: "#072125",
+      sceneKeyLight: "#67e8f9",
+      sceneAmbientShadow: "#061b1e",
+      contrastWeather: "#fbcfe8",
+      contrastBokeh: "#fef08a",
+      dustTint: "#e0f2fe",
+      rimGlow: "#22d3ee",
+      textGlow: "#67e8f9"
+    },
+    true
+  )
 ];
 
 export const ORB_STYLES: { id: OrbStyleId; name: string; desc: string; memberOnly?: boolean }[] = [
-  { id: "liquid", name: "Liquid Aura", desc: "Organic swirling plasma lobes" },
+  { id: "liquid", name: "Liquid Aura", desc: "Layered morphing plasma petals" },
   { id: "rings", name: "Harmonic Rings", desc: "Phase-offset wave ellipses" },
   { id: "minimal", name: "Minimal Core", desc: "Ultra-dim sleep breathing halo" },
   { id: "constellation", name: "Constellation", desc: "Orbital star nodes & filaments", memberOnly: true },
@@ -411,7 +637,7 @@ export const CHIME_VOICES: { id: ChimeVoice; name: string; memberOnly?: boolean 
   { id: "kalimba", name: "Kalimba Spark", memberOnly: true }
 ];
 
-// Full coherent 10-layer macro snapshots (fixed: switching macros resets EVERY unlocked layer!)
+// Full coherent 10-layer macro snapshots
 export interface MixerMacro {
   id: string;
   label: string;

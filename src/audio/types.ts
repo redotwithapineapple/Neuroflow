@@ -74,6 +74,29 @@ export type DensityStyle = "compact" | "comfortable" | "spacious";
 
 export type FontStyle = "sans" | "serif" | "mono";
 
+export type WorldSceneMode = "auto" | "abstract" | "oled";
+
+export type ParticleContrastMode = "auto" | "complementary" | "soft-white" | "match-theme";
+
+export type WorldPillStyle = "icons" | "theme-dots" | "text";
+
+export type BackdropOverlayStrength = "subtle" | "balanced" | "vivid";
+
+export interface ThemeLightingRig {
+  orbCore: string;
+  orbMid: string;
+  orbEdge: string;
+  bgBase: string;
+  glassTint: string;
+  sceneKeyLight: string;
+  sceneAmbientShadow: string;
+  contrastWeather: string;
+  contrastBokeh: string;
+  dustTint: string;
+  rimGlow: string;
+  textGlow: string;
+}
+
 export type LayerKey =
   | "entrainment"
   | "brown"
@@ -468,6 +491,7 @@ export interface ThemePreset {
   orbCore: string;
   orbPalette: [[number, number, number], [number, number, number], [number, number, number]];
   gradient: [string, string, string];
+  lighting: ThemeLightingRig;
 }
 
 export interface CustomizationState {
@@ -499,6 +523,14 @@ export interface CustomizationState {
   backdropDim: number;
   backdropBlur: number;
   useCustomBackdrop: boolean;
+  worldSceneMode: WorldSceneMode;
+  particleContrast: ParticleContrastMode;
+  horizonWaves: boolean;
+  orbTextBloom: number;
+  sceneParallax: boolean;
+  parallaxStrength: number;
+  worldPillStyle: WorldPillStyle;
+  backdropOverlayStrength: BackdropOverlayStrength;
 }
 
 export interface JourneyPhase {

@@ -3,6 +3,7 @@ import { Clock, Compass, Sparkles, X } from "lucide-react";
 import { audioEngine } from "./audio/engine";
 import type {
   AiJourney,
+  BackdropOverlayStrength,
   BreathingLiveState,
   BreathingPreset,
   CalibrationState,
@@ -20,7 +21,8 @@ import type {
   PillarId,
   SensoryWorld,
   SfxKey,
-  SfxState
+  SfxState,
+  ThemeLightingRig
 } from "./audio/types";
 import { BREATHING_PRESETS } from "./data/breathing";
 import { getBandName, getSubMode, PILLARS } from "./data/modes";
@@ -34,6 +36,11 @@ import {
   loadBackdropDataUrl,
   saveBackdropDataUrl
 } from "./lib/backdropDb";
+import {
+  deriveCustomLightingRig,
+  derivePillarLightingRig,
+  hexToRgb
+} from "./lib/colorHarmony";
 import {
   APP_VERSION,
   defaultUnconfiguredStatus,
@@ -65,6 +72,7 @@ import { SignalLabModal } from "./components/SignalLabModal";
 import { StatsModal } from "./components/StatsModal";
 import { SubModeBar } from "./components/SubModeBar";
 import { TimerModal, type TimerConfig } from "./components/TimerModal";
+import { WorldIcon } from "./components/WorldIcons";
 import { WorldsDrawer } from "./components/WorldsDrawer";
 
 type OverlayKind =
@@ -94,24 +102,11 @@ const EMPTY_FLAGS: Record<LayerKey, boolean> = {
   subBass: false
 };
 
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = hex.replace("#", "").trim();
-  if (clean.length !== 6) return [99, 102, 241];
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return [
-    Number.isNaN(r) ? 99 : r,
-    Number.isNaN(g) ? 102 : g,
-    Number.isNaN(b) ? 241 : b
-  ];
-}
-
 const VIBRANCY_CONFIG = {
-  subtle: { uiAlpha: 0.78, glowMult: 0.8, bgTint: 0.14, canvasBoost: 0.88 },
-  balanced: { uiAlpha: 1.0, glowMult: 1.08, bgTint: 0.24, canvasBoost: 1.18 },
-  vivid: { uiAlpha: 1.32, glowMult: 1.42, bgTint: 0.36, canvasBoost: 1.56 },
-  ultra: { uiAlpha: 1.62, glowMult: 1.72, bgTint: 0.52, canvasBoost: 1.95 }
+  subtle: { uiAlpha: 0.78, glowMult: 0.78, bgTint: 0.14, canvasBoost: 0.88, washMult: 0.72 },
+  balanced: { uiAlpha: 1.0, glowMult: 1.05, bgTint: 0.24, canvasBoost: 1.12, washMult: 1.0 },
+  vivid: { uiAlpha: 1.28, glowMult: 1.32, bgTint: 0.36, canvasBoost: 1.42, washMult: 1.22 },
+  ultra: { uiAlpha: 1.54, glowMult: 1.58, bgTint: 0.5, canvasBoost: 1.72, washMult: 1.42 }
 } as const;
 
 function formatClock(totalSec: number): string {
@@ -246,75 +241,89 @@ export default function App() {
     savePersistedState(persisted);
   }, [persisted]);
 
-  // Compute active theme + pillar palette smoothly (theme & custom colors take full priority unless sync is ON)
+  // Compute active 12-slot ThemeLightingRig (Theme & Custom Color Builder always take full priority unless sync is ON)
   const vibrancy = VIBRANCY_CONFIG[custom.colorVibrancy] ?? VIBRANCY_CONFIG.vivid;
-  const resolvedVisuals = useMemo(() => {
-    const sync = !custom.useCustomColors && custom.syncColorsToPillar;
-    const baseHex = custom.useCustomColors ? custom.customColors.bgBase : activeTheme.bgBase;
-    const surfaceHex = custom.useCustomColors ? custom.customColors.surfaceTint : activeTheme.surfaceTint;
-    const accentHex = custom.useCustomColors
-      ? custom.customColors.accent
-      : sync
-        ? activePillar.colors.accent
-        : activeTheme.accent;
-    const accent2Hex = custom.useCustomColors
-      ? custom.customColors.accentSecondary
-      : sync
-        ? activePillar.colors.accentSecondary
-        : activeTheme.accentSecondary;
-    const orbCoreHex = custom.useCustomColors
-      ? custom.customColors.orbCore
-      : sync
-        ? activePillar.colors.accent
-        : activeTheme.orbCore;
-    const rgb = hexToRgb(accentHex);
-    const rgb2 = hexToRgb(accent2Hex);
-    const orbRgb = hexToRgb(orbCoreHex);
-    const orbPalette: [[number, number, number], [number, number, number], [number, number, number]] =
-      custom.useCustomColors
-        ? [rgb, rgb2, orbRgb]
-        : sync
-          ? activeWorld.orbPalette
-          : activeTheme.orbPalette;
-    return { baseHex, surfaceHex, accentHex, accent2Hex, orbCoreHex, rgb, rgb2, orbRgb, orbPalette };
-  }, [custom, activeTheme, activePillar.colors, activeWorld.orbPalette]);
+  const activeLighting: ThemeLightingRig = useMemo(() => {
+    if (custom.useCustomColors) return deriveCustomLightingRig(custom.customColors);
+    if (custom.syncColorsToPillar) return derivePillarLightingRig(activePillar, activeTheme);
+    return activeTheme.lighting;
+  }, [custom.useCustomColors, custom.customColors, custom.syncColorsToPillar, activePillar, activeTheme]);
 
-  // Apply dynamic CSS variables smoothly
+  const resolvedVisuals = useMemo(() => {
+    const orbCoreRgb = hexToRgb(activeLighting.orbCore);
+    const orbMidRgb = hexToRgb(activeLighting.orbMid);
+    const orbEdgeRgb = hexToRgb(activeLighting.orbEdge);
+    return {
+      baseHex: activeLighting.bgBase,
+      surfaceHex: activeLighting.glassTint,
+      accentHex: activeLighting.orbMid,
+      accent2Hex: activeLighting.orbCore,
+      orbCoreHex: activeLighting.orbCore,
+      orbCoreRgb,
+      orbMidRgb,
+      orbEdgeRgb,
+      orbPalette: [orbCoreRgb, orbMidRgb, orbEdgeRgb] as [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    };
+  }, [activeLighting]);
+
+  // Apply dynamic 12-slot CSS variables smoothly
   useEffect(() => {
     const root = document.documentElement;
-    const br = hexToRgb(resolvedVisuals.baseHex);
-    const sr = hexToRgb(resolvedVisuals.surfaceHex);
-    const ar = resolvedVisuals.rgb;
-    const a2r = resolvedVisuals.rgb2;
-    const ocr = resolvedVisuals.orbRgb;
+    const br = hexToRgb(activeLighting.bgBase);
+    const gr = hexToRgb(activeLighting.glassTint);
+    const coreR = hexToRgb(activeLighting.orbCore);
+    const midR = hexToRgb(activeLighting.orbMid);
+    const edgeR = hexToRgb(activeLighting.orbEdge);
+    const rimR = hexToRgb(activeLighting.rimGlow);
+    const txtR = hexToRgb(activeLighting.textGlow);
     const ua = vibrancy.uiAlpha;
     const gm = vibrancy.glowMult;
-    const softAlpha = Math.min(0.48, 0.24 * ua);
-    const strongAlpha = Math.min(0.76, 0.44 * ua);
-    const borderAlpha = Math.min(0.84, 0.48 * ua);
-    const glowAlpha = Math.min(0.82, 0.44 * gm);
+    const softAlpha = Math.min(0.46, 0.22 * ua);
+    const strongAlpha = Math.min(0.74, 0.42 * ua);
+    const borderAlpha = Math.min(0.86, 0.56 * ua);
+    const glowAlpha = Math.min(0.8, 0.4 * gm);
 
-    root.style.setProperty("--bg-base", resolvedVisuals.baseHex);
+    root.style.setProperty("--bg-base", activeLighting.bgBase);
     root.style.setProperty("--bg-base-rgb", br.join(", "));
-    root.style.setProperty("--surface-tint", resolvedVisuals.surfaceHex);
-    root.style.setProperty("--surface-rgb", sr.join(", "));
-    root.style.setProperty("--accent", resolvedVisuals.accentHex);
-    root.style.setProperty("--accent-2", resolvedVisuals.accent2Hex);
-    root.style.setProperty("--orb-core", resolvedVisuals.orbCoreHex);
-    root.style.setProperty("--accent-rgb", ar.join(", "));
-    root.style.setProperty("--accent-2-rgb", a2r.join(", "));
-    root.style.setProperty("--orb-core-rgb", ocr.join(", "));
-    root.style.setProperty("--accent-soft", `rgba(${ar.join(", ")}, ${softAlpha.toFixed(3)})`);
-    root.style.setProperty("--accent-strong", `rgba(${ar.join(", ")}, ${strongAlpha.toFixed(3)})`);
-    root.style.setProperty("--accent-border", `rgba(${a2r.join(", ")}, ${borderAlpha.toFixed(3)})`);
-    root.style.setProperty("--accent-glow", `rgba(${a2r.join(", ")}, ${glowAlpha.toFixed(3)})`);
+    root.style.setProperty("--glass-tint", activeLighting.glassTint);
+    root.style.setProperty("--glass-tint-rgb", gr.join(", "));
+    root.style.setProperty("--surface-tint", activeLighting.glassTint);
+    root.style.setProperty("--surface-rgb", gr.join(", "));
+
+    root.style.setProperty("--orb-core", activeLighting.orbCore);
+    root.style.setProperty("--orb-core-rgb", coreR.join(", "));
+    root.style.setProperty("--orb-mid", activeLighting.orbMid);
+    root.style.setProperty("--orb-mid-rgb", midR.join(", "));
+    root.style.setProperty("--orb-edge", activeLighting.orbEdge);
+    root.style.setProperty("--orb-edge-rgb", edgeR.join(", "));
+    root.style.setProperty("--rim-glow", activeLighting.rimGlow);
+    root.style.setProperty("--rim-glow-rgb", rimR.join(", "));
+    root.style.setProperty("--text-glow", activeLighting.textGlow);
+    root.style.setProperty("--text-glow-rgb", txtR.join(", "));
+
+    // Keep legacy accent tokens strictly unified with active rig
+    root.style.setProperty("--accent", activeLighting.orbMid);
+    root.style.setProperty("--accent-rgb", midR.join(", "));
+    root.style.setProperty("--accent-2", activeLighting.orbCore);
+    root.style.setProperty("--accent-2-rgb", coreR.join(", "));
+    root.style.setProperty("--accent-soft", `rgba(${midR.join(", ")}, ${softAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-strong", `rgba(${midR.join(", ")}, ${strongAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-border", `rgba(${rimR.join(", ")}, ${borderAlpha.toFixed(3)})`);
+    root.style.setProperty("--accent-glow", `rgba(${rimR.join(", ")}, ${glowAlpha.toFixed(3)})`);
+
+    root.style.setProperty("--bloom-mult", String(custom.orbTextBloom));
+    root.style.setProperty("--wash-mult", String(vibrancy.washMult));
     root.style.setProperty("--vibrancy-bg-tint", String(vibrancy.bgTint));
     root.style.setProperty("--glass-blur", BLUR_PX[custom.glassBlur]);
     root.style.setProperty("--glass-opacity", String(custom.cardOpacity));
-    root.style.setProperty("--glass-bg", `rgba(${sr.join(", ")}, ${custom.cardOpacity})`);
-    root.style.setProperty("--glass-bg-strong", `rgba(${sr.join(", ")}, ${Math.min(0.95, custom.cardOpacity + 0.16)})`);
-    root.style.setProperty("--glass-border", `rgba(${ar.join(", ")}, ${Math.min(0.42, 0.2 * ua).toFixed(3)})`);
-    root.style.setProperty("--glass-border-strong", `rgba(${a2r.join(", ")}, ${Math.min(0.56, 0.28 * ua).toFixed(3)})`);
+    root.style.setProperty("--glass-bg", `rgba(${gr.join(", ")}, ${custom.cardOpacity})`);
+    root.style.setProperty("--glass-bg-strong", `rgba(${gr.join(", ")}, ${Math.min(0.95, custom.cardOpacity + 0.16)})`);
+    root.style.setProperty("--glass-border", "rgba(255, 255, 255, 0.12)");
+    root.style.setProperty("--glass-border-strong", `rgba(${rimR.join(", ")}, ${Math.min(0.62, 0.36 * ua).toFixed(3)})`);
     const rad = RADIUS_MAP[custom.cornerStyle];
     root.style.setProperty("--radius-sm", rad.sm);
     root.style.setProperty("--radius-md", rad.md);
@@ -328,7 +337,7 @@ export default function App() {
           ? "var(--font-mono)"
           : "var(--font-sans)"
     );
-  }, [resolvedVisuals, vibrancy, custom.glassBlur, custom.cardOpacity, custom.cornerStyle, custom.density, custom.fontStyle]);
+  }, [activeLighting, vibrancy, custom.orbTextBloom, custom.glassBlur, custom.cardOpacity, custom.cornerStyle, custom.density, custom.fontStyle]);
 
   const activeAtmosphere =
     custom.atmosphereOverride === "auto" ? activeWorld.atmosphere : custom.atmosphereOverride;
@@ -706,6 +715,64 @@ export default function App() {
     return `${pomoPhase === "focus" ? "Focus" : "Break"} ${formatClock(Math.max(0, target - elapsedSec))}`;
   }, [activeJourney, timerConfig, elapsedSec, pomoPhase, isPlaying]);
 
+  const orbTimerReadout = useMemo(() => {
+    if (activeJourney) {
+      const ph = activeJourney.phases[activeJourney.activePhaseIndex];
+      return formatClock(Math.max(0, ph.durationMin * 60 - activeJourney.phaseElapsedSec));
+    }
+    if (timerConfig.mode === "countdown") {
+      return formatClock(Math.max(0, timerConfig.countdownMins * 60 - elapsedSec));
+    }
+    if (timerConfig.mode === "pomodoro") {
+      const target = (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
+      return formatClock(Math.max(0, target - elapsedSec));
+    }
+    return formatClock(elapsedSec);
+  }, [activeJourney, timerConfig, elapsedSec, pomoPhase]);
+
+  const timerProgress: number | null = useMemo(() => {
+    if (activeJourney) {
+      const ph = activeJourney.phases[activeJourney.activePhaseIndex];
+      return Math.min(1, Math.max(0, activeJourney.phaseElapsedSec / Math.max(1, ph.durationMin * 60)));
+    }
+    if (timerConfig.mode === "countdown") {
+      return Math.min(1, Math.max(0, elapsedSec / Math.max(1, timerConfig.countdownMins * 60)));
+    }
+    if (timerConfig.mode === "pomodoro") {
+      const target = (pomoPhase === "focus" ? timerConfig.pomoFocusMins : timerConfig.pomoBreakMins) * 60;
+      return Math.min(1, Math.max(0, elapsedSec / Math.max(1, target)));
+    }
+    return null;
+  }, [activeJourney, timerConfig, elapsedSec, pomoPhase]);
+
+  const handleUploadBackdropFile = useCallback((file: File) => {
+    if (!file.type.startsWith("image/")) {
+      showToast("Please pick a PNG, JPEG, or WebP image");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      showToast("Wallpaper must be under 4 MB");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === "string" ? reader.result : "";
+      if (!result.startsWith("data:image/")) {
+        showToast("Could not read that image");
+        return;
+      }
+      setBackdropUrl(result);
+      void saveBackdropDataUrl(result);
+      setPersisted((prev) => ({
+        ...prev,
+        customization: { ...prev.customization, useCustomBackdrop: true }
+      }));
+      showToast("Wallpaper applied with live scene overlay");
+    };
+    reader.onerror = () => showToast("Could not read that image");
+    reader.readAsDataURL(file);
+  }, [showToast]);
+
   const captureMixSnapshot = useCallback((): MixSnapshot => ({
     mix: { ...mix },
     lpfHz,
@@ -934,17 +1001,23 @@ export default function App() {
   return (
     <div className={`app-shell${sanctuary ? " sanctuary-active" : ""}${custom.compactHud ? " compact-hud" : ""}`}>
       <AtmosphereCanvas
-        scene={activeAtmosphere}
-        palette={resolvedVisuals.orbPalette}
-        bgBase={resolvedVisuals.baseHex}
+        worldId={worldId}
+        worldSceneMode={custom.worldSceneMode}
+        abstractScene={activeAtmosphere}
+        lighting={activeLighting}
+        particleContrast={custom.particleContrast}
+        horizonWaves={custom.horizonWaves}
+        orbTextBloom={custom.orbTextBloom}
+        sceneParallax={custom.sceneParallax}
+        parallaxStrength={custom.parallaxStrength}
         isPlaying={isPlaying}
         brightness={custom.atmosphereBrightness}
         vibrancyBoost={vibrancy.canvasBoost}
-        bgTint={vibrancy.bgTint}
         motionIntensity={custom.motionIntensity}
         backdropUrl={custom.useCustomBackdrop ? backdropUrl : null}
         backdropDim={custom.backdropDim}
         backdropBlur={custom.backdropBlur}
+        backdropOverlayStrength={custom.backdropOverlayStrength}
         showVignette={custom.softVignette}
       />
       {custom.filmGrain && <div className="film-grain" aria-hidden="true" />}
@@ -952,30 +1025,31 @@ export default function App() {
       <Header
         activePillar={pillarId}
         activeOverlay={overlay}
-        sanctuaryActive={sanctuary}
         publikStatus={publikStatus}
         onSelectPillar={selectPillar}
         onOpenPublik={() => handleOpenPublik()}
-        onOpenAiStudio={() => setOverlay(overlay === "ai" ? null : "ai")}
-        onOpenCustomize={() => setOverlay(overlay === "customize" ? null : "customize")}
-        onOpenBreathing={() => setOverlay(overlay === "breathing" ? null : "breathing")}
-        onOpenSignalLab={() => setOverlay(overlay === "signal" ? null : "signal")}
-        onOpenStats={() => setOverlay(overlay === "stats" ? null : "stats")}
-        onToggleSanctuary={() => setSanctuary((s) => !s)}
-        onOpenBugReport={() => setOverlay(overlay === "bug" ? null : "bug")}
       />
 
       <SubModeBar
         subModes={activePillar.subModes}
         activeSubModeId={activeSubMode.id}
+        activeOverlay={overlay}
+        sanctuaryActive={sanctuary}
         onSelect={(sub) => selectSubMode(sub.id)}
+        onOpenCustomize={() => setOverlay(overlay === "customize" ? null : "customize")}
+        onOpenAiStudio={() => setOverlay(overlay === "ai" ? null : "ai")}
+        onOpenSignalLab={() => setOverlay(overlay === "signal" ? null : "signal")}
+        onOpenBreathing={() => setOverlay(overlay === "breathing" ? null : "breathing")}
+        onOpenStats={() => setOverlay(overlay === "stats" ? null : "stats")}
+        onToggleSanctuary={() => setSanctuary((s) => !s)}
+        onOpenBugReport={() => setOverlay(overlay === "bug" ? null : "bug")}
       />
 
       {!persisted.dismissedWelcome && !isMember && !sanctuary && (
         <div className="welcome-banner" role="region" aria-label="Welcome to Flow Club">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: 13.5 }}>
-              <Sparkles size={15} color="var(--accent-2)" />
+              <Sparkles size={15} color="var(--orb-core)" />
               <span>Unlock AI Studio &amp; Flow Club</span>
             </div>
             <button
@@ -1017,20 +1091,23 @@ export default function App() {
 
       <main className="main-stage">
         <div className="stage-heading">
-          <h1 className="stage-title">{activeSubMode.name}</h1>
-          <p className="stage-tagline">{activeSubMode.tagline}</p>
+          <h1 className="stage-title">{activePresetName ?? activeWorld.name}</h1>
+          <p className="stage-tagline">{activeWorld.tagline}</p>
         </div>
 
         <CentralOrb
           isPlaying={isPlaying}
-          palette={resolvedVisuals.orbPalette}
+          lighting={activeLighting}
           beatHz={effectiveBeatHz}
           orbStyle={custom.orbStyle}
           orbSize={custom.orbSize}
           glowIntensity={custom.glowIntensity}
+          orbTextBloom={custom.orbTextBloom}
           vibrancyBoost={vibrancy.canvasBoost}
           noteRipples={custom.noteRipples}
           motionIntensity={custom.motionIntensity}
+          timerProgress={timerProgress}
+          timerReadout={orbTimerReadout}
           breathingRef={breathingLiveRef}
           onTogglePlay={() => void togglePlay()}
         />
@@ -1074,7 +1151,12 @@ export default function App() {
                 onClick={() => applyWorld(w, true)}
                 data-hint={`${w.name}: ${w.tagline}`}
               >
-                <span className="world-dot" style={{ backgroundColor: w.swatch }} />
+                {custom.worldPillStyle === "icons" && (
+                  <WorldIcon worldId={w.id} size={14} className="world-pill-icon" />
+                )}
+                {custom.worldPillStyle === "theme-dots" && (
+                  <span className="world-dot" style={{ backgroundColor: "var(--orb-mid)" }} />
+                )}
                 <span>{w.name}</span>
               </button>
             );
@@ -1084,15 +1166,15 @@ export default function App() {
             className="world-browse-btn"
             onClick={() => setOverlay("worlds")}
           >
-            <Compass size={13} />
-            <span>All 48 Worlds</span>
+            <Compass size={13} strokeWidth={1.75} />
+            <span>All 48 Worlds ⌄</span>
           </button>
           <button
             type="button"
             className="timer-pill tabular-nums"
             onClick={() => setOverlay("timer")}
           >
-            <Clock size={12} />
+            <Clock size={12.5} strokeWidth={1.75} />
             <span>{timerLabel}</span>
           </button>
         </div>
@@ -1101,7 +1183,7 @@ export default function App() {
       <PlayerDock
         isPlaying={isPlaying}
         worldName={activePresetName ?? activeWorld.name}
-        modeSubtitle={`${activePillar.label} · ${activeSubMode.name}`}
+        pillarLabel={activePillar.label}
         beatHz={effectiveBeatHz}
         bandName={getBandName(effectiveBeatHz)}
         isFavorite={persisted.favorites.includes(activeWorld.id)}
@@ -1113,7 +1195,6 @@ export default function App() {
         aiOpen={overlay === "ai"}
         onTogglePlay={() => void togglePlay()}
         onToggleFavorite={() => toggleFavorite(activeWorld.id)}
-        onOpenTimer={() => setOverlay("timer")}
         onToggleAi={() => setOverlay(overlay === "ai" ? null : "ai")}
         onSurprise={surpriseWorld}
         onChangeNeuralLevel={(lvl) => {
@@ -1286,10 +1367,20 @@ export default function App() {
         open={overlay === "customize"}
         customization={custom}
         isMember={isMember}
+        backdropUrl={backdropUrl}
         onClose={() => setOverlay(null)}
         onChange={(next: CustomizationState) =>
           setPersisted((prev) => ({ ...prev, customization: next }))
         }
+        onUploadBackdropFile={handleUploadBackdropFile}
+        onClearBackdrop={() => {
+          setBackdropUrl(null);
+          void clearBackdropDataUrl();
+          setPersisted((prev) => ({
+            ...prev,
+            customization: { ...prev.customization, useCustomBackdrop: false }
+          }));
+        }}
         onOpenPublik={() => handleOpenPublik()}
         onNotify={showToast}
       />
@@ -1306,6 +1397,7 @@ export default function App() {
         backdropUrl={backdropUrl}
         backdropDim={custom.backdropDim}
         backdropBlur={custom.backdropBlur}
+        backdropOverlayStrength={custom.backdropOverlayStrength}
         useCustomBackdrop={custom.useCustomBackdrop}
         onClose={() => {
           setAiOpenByok(false);
@@ -1353,6 +1445,7 @@ export default function App() {
             customization: { ...prev.customization, useCustomBackdrop: true }
           }));
         }}
+        onUploadBackdropFile={handleUploadBackdropFile}
         onClearBackdrop={() => {
           setBackdropUrl(null);
           void clearBackdropDataUrl();
@@ -1361,14 +1454,15 @@ export default function App() {
             customization: { ...prev.customization, useCustomBackdrop: false }
           }));
         }}
-        onUpdateBackdropStyle={(dim, blur, enabled) =>
+        onUpdateBackdropStyle={(dim, blur, enabled, overlayStrength?: BackdropOverlayStrength) =>
           setPersisted((prev) => ({
             ...prev,
             customization: {
               ...prev.customization,
               backdropDim: dim,
               backdropBlur: blur,
-              useCustomBackdrop: enabled
+              useCustomBackdrop: enabled,
+              backdropOverlayStrength: overlayStrength ?? prev.customization.backdropOverlayStrength
             }
           }))
         }

@@ -1,6 +1,7 @@
 import type {
   AppPreferences,
   AtmosphereSceneId,
+  BackdropOverlayStrength,
   ByokConfig,
   ByokProviderPreset,
   CalibrationState,
@@ -20,12 +21,15 @@ import type {
   MusicDensity,
   NeuralEffectLevel,
   OrbStyleId,
+  ParticleContrastMode,
   PillarId,
   RoomSpaceId,
   SessionStats,
   SfxKey,
   SfxState,
-  UiSoundPack
+  UiSoundPack,
+  WorldPillStyle,
+  WorldSceneMode
 } from "../audio/types";
 
 export const STORAGE_KEY = "neuroflow_v2_state";
@@ -69,6 +73,10 @@ const VALID_CHIME: ChimeVoice[] = ["felt-bell", "marimba", "glass-ping", "bowl",
 const VALID_BYOK_PRESET: ByokProviderPreset[] = ["gemini", "groq", "openrouter", "custom"];
 const VALID_ROOMS: RoomSpaceId[] = ["dry", "intimate-study", "wooden-cabin", "warm-hall", "glass-conservatory", "deep-cathedral"];
 const VALID_LIMITERS: LimiterPreset[] = ["gentle", "balanced", "night-flat"];
+const VALID_WORLD_SCENE_MODE: WorldSceneMode[] = ["auto", "abstract", "oled"];
+const VALID_PARTICLE_CONTRAST: ParticleContrastMode[] = ["auto", "complementary", "soft-white", "match-theme"];
+const VALID_WORLD_PILL_STYLE: WorldPillStyle[] = ["icons", "theme-dots", "text"];
+const VALID_OVERLAY_STRENGTH: BackdropOverlayStrength[] = ["subtle", "balanced", "vivid"];
 
 const MIX_KEYS: LayerKey[] = [
   "entrainment", "brown", "pinkWhite", "keys", "pad", "rain", "ocean", "wind", "hearth", "subBass"
@@ -169,9 +177,17 @@ export function getDefaultCustomization(): CustomizationState {
     chimeVoice: "felt-bell",
     fadeSpeedSec: 1.2,
     keepAwake: true,
-    backdropDim: 0.55,
-    backdropBlur: 14,
-    useCustomBackdrop: false
+    backdropDim: 0.35,
+    backdropBlur: 1,
+    useCustomBackdrop: false,
+    worldSceneMode: "auto",
+    particleContrast: "auto",
+    horizonWaves: true,
+    orbTextBloom: 1.0,
+    sceneParallax: true,
+    parallaxStrength: 0.7,
+    worldPillStyle: "icons",
+    backdropOverlayStrength: "balanced"
   };
 }
 
@@ -443,9 +459,17 @@ export function sanitizeCustomization(raw: unknown): CustomizationState {
     chimeVoice: pick(o.chimeVoice, VALID_CHIME, def.chimeVoice),
     fadeSpeedSec: clamp(o.fadeSpeedSec, 0.4, 2.0, def.fadeSpeedSec),
     keepAwake: typeof o.keepAwake === "boolean" ? o.keepAwake : def.keepAwake,
-    backdropDim: clamp(o.backdropDim, 0.15, 0.9, def.backdropDim),
-    backdropBlur: clamp(o.backdropBlur, 0, 28, def.backdropBlur),
-    useCustomBackdrop: typeof o.useCustomBackdrop === "boolean" ? o.useCustomBackdrop : def.useCustomBackdrop
+    backdropDim: clamp(o.backdropDim, 0, 0.9, def.backdropDim),
+    backdropBlur: clamp(o.backdropBlur, 0, 12, def.backdropBlur),
+    useCustomBackdrop: typeof o.useCustomBackdrop === "boolean" ? o.useCustomBackdrop : def.useCustomBackdrop,
+    worldSceneMode: pick(o.worldSceneMode, VALID_WORLD_SCENE_MODE, def.worldSceneMode),
+    particleContrast: pick(o.particleContrast, VALID_PARTICLE_CONTRAST, def.particleContrast),
+    horizonWaves: typeof o.horizonWaves === "boolean" ? o.horizonWaves : def.horizonWaves,
+    orbTextBloom: clamp(o.orbTextBloom, 0.4, 1.6, def.orbTextBloom),
+    sceneParallax: typeof o.sceneParallax === "boolean" ? o.sceneParallax : def.sceneParallax,
+    parallaxStrength: clamp(o.parallaxStrength, 0, 1, def.parallaxStrength),
+    worldPillStyle: pick(o.worldPillStyle, VALID_WORLD_PILL_STYLE, def.worldPillStyle),
+    backdropOverlayStrength: pick(o.backdropOverlayStrength, VALID_OVERLAY_STRENGTH, def.backdropOverlayStrength)
   };
 }
 

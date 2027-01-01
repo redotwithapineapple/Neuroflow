@@ -1,0 +1,33 @@
+:root {
+  --bg-base: #070913;
+  --bg-elevated: #0c1020;
+  --glass-bg: rgba(13, 17, 30, 0.62);
+  --glass-bg-strong: rgba(11, 15, 26, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-border-strong: rgba(255, 255, 255, 0.14);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(226, 232, 240, 0.72);
+  --text-muted: rgba(148, 163, 184, 0.62);
+
+  /* Active pillar theme defaults (updated live from JS) */
+  --accent: #6366f1;
+  --accent-2: #38bdf8;
+  --accent-soft: rgba(99, 102, 241, 0.22);
+  --accent-glow: rgba(56, 189, 248, 0.42);
+  --accent-rgb: 99, 102, 241;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Inter", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-glass: 0 18px 48px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--glass-specular);
+  --shadow-dock: 0 22px 54px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --drawer-w: 410px;
+}

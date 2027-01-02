@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Compass, Sparkles, X } from "lucide-react";
+import { Clock, Compass } from "lucide-react";
 import { audioEngine } from "./audio/engine";
 import type {
   AiJourney,
@@ -43,9 +43,8 @@ import {
 } from "./lib/colorHarmony";
 import {
   APP_VERSION,
-  defaultUnconfiguredStatus,
+  defaultUnreachableStatus,
   fetchPublikStatus,
-  hasStoredPublikSessionFlag,
   type Publik402Payload,
   type PublikClientStatus
 } from "./lib/publik";
@@ -58,6 +57,7 @@ import {
 import { AiStudioDrawer } from "./components/AiStudioDrawer";
 import { AtmosphereCanvas } from "./components/AtmosphereCanvas";
 import { BreathingModal } from "./components/BreathingModal";
+import { PublikAuthGate } from "./components/PublikAuthGate";
 import { BugReportModal } from "./components/BugReportModal";
 import { CalibrationModal } from "./components/CalibrationModal";
 import { CentralOrb } from "./components/CentralOrb";
@@ -162,7 +162,8 @@ export default function App() {
 
   // Publik account & AI state
   const [publikStatus, setPublikStatus] = useState<PublikClientStatus | null>(null);
-  const [publikLoading, setPublikLoading] = useState(false);
+  const [publikLoading, setPublikLoading] = useState(true);
+  const [publikChecked, setPublikChecked] = useState(false);
   const [publikPaywall, setPublikPaywall] = useState<Publik402Payload | null>(null);
   const [backdropUrl, setBackdropUrl] = useState<string | null>(null);
   const [activeJourney, setActiveJourney] = useState<AiJourney | null>(null);
@@ -214,7 +215,8 @@ export default function App() {
     });
   }, []);
 
-  // Only check Publik session automatically if the user has previously signed in
+  // Always check Publik session on startup so signed-in users persist across reloads
+  // on Web (HttpOnly cookie), Electron, and Android (x-nf-session header).
   const refreshPublik = useCallback(async (provision = false): Promise<PublikClientStatus> => {
     setPublikLoading(true);
     try {
@@ -222,18 +224,17 @@ export default function App() {
       setPublikStatus(next);
       return next;
     } catch {
-      const fallback = defaultUnconfiguredStatus();
+      const fallback = defaultUnreachableStatus();
       setPublikStatus(fallback);
       return fallback;
     } finally {
       setPublikLoading(false);
+      setPublikChecked(true);
     }
   }, []);
 
   useEffect(() => {
-    if (hasStoredPublikSessionFlag()) {
-      void refreshPublik(false);
-    }
+    void refreshPublik(false);
   }, [refreshPublik]);
 
   // Persist user settings, presets, favorites, customization & stats safely
@@ -679,24 +680,41 @@ export default function App() {
     };
   }, [breathingActive, breathingPreset, persisted.prefs.breathingCueAudio]);
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (disabled until signed in via PublikAuthGate)
   const shortcutHandlers = useMemo(
-    () => ({
-      onTogglePlay: togglePlay,
-      onToggleMute: () => setMuted((m) => !m),
-      onSelectPillar: selectPillar,
-      onToggleSanctuary: () => setSanctuary((s) => !s),
-      onToggleMixer: () => setOverlay((o) => (o === "mixer" ? null : "mixer")),
-      onToggleBreathing: () => setOverlay((o) => (o === "breathing" ? null : "breathing")),
-      onToggleSignalLab: () => setOverlay((o) => (o === "signal" ? null : "signal")),
-      onToggleCustomize: () => setOverlay((o) => (o === "customize" ? null : "customize")),
-      onToggleAiStudio: () => setOverlay((o) => (o === "ai" ? null : "ai")),
-      onEscape: () => {
-        if (overlay !== null) setOverlay(null);
-        else if (sanctuary) setSanctuary(false);
+    () => {
+      if (!isMember) {
+        const noop = () => undefined;
+        return {
+          onTogglePlay: noop,
+          onToggleMute: noop,
+          onSelectPillar: noop,
+          onToggleSanctuary: noop,
+          onToggleMixer: noop,
+          onToggleBreathing: noop,
+          onToggleSignalLab: noop,
+          onToggleCustomize: noop,
+          onToggleAiStudio: noop,
+          onEscape: noop
+        };
       }
-    }),
-    [togglePlay, selectPillar, overlay, sanctuary]
+      return {
+        onTogglePlay: togglePlay,
+        onToggleMute: () => setMuted((m) => !m),
+        onSelectPillar: selectPillar,
+        onToggleSanctuary: () => setSanctuary((s) => !s),
+        onToggleMixer: () => setOverlay((o) => (o === "mixer" ? null : "mixer")),
+        onToggleBreathing: () => setOverlay((o) => (o === "breathing" ? null : "breathing")),
+        onToggleSignalLab: () => setOverlay((o) => (o === "signal" ? null : "signal")),
+        onToggleCustomize: () => setOverlay((o) => (o === "customize" ? null : "customize")),
+        onToggleAiStudio: () => setOverlay((o) => (o === "ai" ? null : "ai")),
+        onEscape: () => {
+          if (overlay !== null) setOverlay(null);
+          else if (sanctuary) setSanctuary(false);
+        }
+      };
+    },
+    [isMember, togglePlay, selectPillar, overlay, sanctuary]
   );
   useKeyboardShortcuts(shortcutHandlers);
 
@@ -998,6 +1016,16 @@ export default function App() {
     if (!publikStatus) void refreshPublik(false);
   }, [publikStatus, refreshPublik]);
 
+  if (!isMember) {
+    return (
+      <PublikAuthGate
+        status={publikStatus}
+        loading={publikLoading || !publikChecked}
+        onRefresh={refreshPublik}
+      />
+    );
+  }
+
   return (
     <div className={`app-shell${sanctuary ? " sanctuary-active" : ""}${custom.compactHud ? " compact-hud" : ""}`}>
       <AtmosphereCanvas
@@ -1045,50 +1073,6 @@ export default function App() {
         onToggleSanctuary={() => setSanctuary((s) => !s)}
         onOpenBugReport={() => setOverlay(overlay === "bug" ? null : "bug")}
       />
-
-      {!persisted.dismissedWelcome && !isMember && !sanctuary && (
-        <div className="welcome-banner" role="region" aria-label="Welcome to Flow Club">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: 13.5 }}>
-              <Sparkles size={15} color="var(--orb-core)" />
-              <span>Unlock AI Studio &amp; Flow Club</span>
-            </div>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ width: 24, height: 24 }}
-              aria-label="Dismiss welcome banner"
-              onClick={() => setPersisted((prev) => ({ ...prev, dismissedWelcome: true }))}
-            >
-              <X size={13} />
-            </button>
-          </div>
-          <p className="mixer-desc" style={{ margin: "6px 0 10px" }}>
-            All 48 worlds stay free forever. Sign in with Publik for Mood-to-Mix, Session Journeys, exclusive themes &amp; orb styles.
-          </p>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ flex: 1, padding: "6px 10px", fontSize: 12 }}
-              onClick={() => {
-                setPersisted((prev) => ({ ...prev, dismissedWelcome: true }));
-                handleOpenPublik();
-              }}
-            >
-              Sign in with publik
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              style={{ padding: "6px 10px", fontSize: 12 }}
-              onClick={() => setPersisted((prev) => ({ ...prev, dismissedWelcome: true }))}
-            >
-              Maybe later
-            </button>
-          </div>
-        </div>
-      )}
 
       <main className="main-stage">
         <div className="stage-heading">

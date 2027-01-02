@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import {
   applyCors,
+  encryptSession,
   getServerConfig,
   installIdFor,
   provisionInstallOnPublik,
@@ -28,6 +29,9 @@ interface ResLike {
 export default async function handler(req: ReqLike, res: ResLike) {
   applyCors(req, res);
   if (req.method === "OPTIONS") return res.status(204).end();
+
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+  const isCrossOriginNative = Boolean(origin && origin !== "https://neuroflow-lilac.vercel.app");
 
   const cfg = getServerConfig();
   if (!cfg.configured) {
@@ -116,6 +120,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       claimUrl: null,
       planEmbedUrl: null,
       topUpUrl: null,
+      ...(isCrossOriginNative ? { sessionToken: encryptSession(rec, cfg.secret) } : {}),
       message: "Publik is not reachable. Check your connection."
     });
   }
@@ -154,6 +159,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
     embedUrl,
     claimUrl: typeof w.claim_url === "string" ? w.claim_url : null,
     planEmbedUrl,
-    topUpUrl: typeof w.top_up_url === "string" ? w.top_up_url : null
+    topUpUrl: typeof w.top_up_url === "string" ? w.top_up_url : null,
+    ...(isCrossOriginNative ? { sessionToken: encryptSession(rec, cfg.secret) } : {})
   });
 }

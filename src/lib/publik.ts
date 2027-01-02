@@ -1,12 +1,13 @@
 import type { ByokConfig, ByokProviderPreset } from "../audio/types";
 
 export const APP_SLUG = "neuroflow";
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "2.0.1";
 export const USES_AI = true;
 
 const ORIGIN = "https://publikhq.com";
 export const DEFAULT_BASE_URL = `${ORIGIN}/api/v1`;
 const SESSION_FLAG_KEY = "nf_publik_has_session";
+const NATIVE_SESSION_TOKEN_KEY = "nf_publik_session_token";
 
 // Configurable API base URL for Electron / Capacitor builds pointing at the deployed Vercel backend
 export function getApiBaseUrl(): string {
@@ -216,6 +217,57 @@ export async function runInAppPublikEmbed(embedUrl: string): Promise<"done" | "e
   return "embed_failed";
 }
 
+export function isCrossOriginApi(): boolean {
+  return Boolean(getApiBaseUrl());
+}
+
+function getStoredNativeSessionToken(): string | null {
+  if (!isCrossOriginApi()) return null;
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(NATIVE_SESSION_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setStoredNativeSessionToken(token: string | null): void {
+  if (!isCrossOriginApi()) return;
+  try {
+    if (typeof window === "undefined") return;
+    if (token) window.localStorage.setItem(NATIVE_SESSION_TOKEN_KEY, token);
+    else window.localStorage.removeItem(NATIVE_SESSION_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function buildPublikHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const nativeToken = getStoredNativeSessionToken();
+  if (nativeToken) {
+    headers["x-nf-session"] = nativeToken;
+  }
+  return headers;
+}
+
+export function defaultUnreachableStatus(): PublikClientStatus {
+  return {
+    configured: true,
+    state: "unreachable",
+    claimed: false,
+    handle: null,
+    hasPlan: false,
+    remainingPercent: null,
+    prepaidRemainingPercent: null,
+    resetsAt: null,
+    embedUrl: null,
+    claimUrl: null,
+    planEmbedUrl: null,
+    topUpUrl: null,
+    message: "publik is not reachable. Check your connection."
+  };
+}
+
 export function defaultUnconfiguredStatus(): PublikClientStatus {
   return {
     configured: false,
@@ -241,17 +293,23 @@ export async function fetchPublikStatus(provision = false): Promise<PublikClient
     const res = await fetch(`${base}/api/publik/status${provision ? "?provision=1" : ""}`, {
       method: provision ? "POST" : "GET",
       credentials: "include",
-      headers: { accept: "application/json" }
+      headers: buildPublikHeaders({ accept: "application/json" })
     });
     const ct = res.headers.get("content-type") || "";
     if (!ct.includes("application/json")) {
       return defaultUnconfiguredStatus();
     }
-    const body = (await res.json()) as PublikClientStatus;
+    const body = (await res.json()) as PublikClientStatus & { sessionToken?: string };
+    if (typeof body.sessionToken === "string" && body.sessionToken) {
+      setStoredNativeSessionToken(body.sessionToken);
+    } else if (body.state === "signed_out") {
+      setStoredNativeSessionToken(null);
+      setStoredPublikSessionFlag(false);
+    }
     if (body.claimed) setStoredPublikSessionFlag(true);
     return body;
   } catch {
-    return defaultUnconfiguredStatus();
+    return defaultUnreachableStatus();
   }
 }
 
@@ -264,7 +322,7 @@ export async function fetchPublikPlan(): Promise<{
     const base = getApiBaseUrl();
     const res = await fetch(`${base}/api/publik/plan`, {
       credentials: "include",
-      headers: { accept: "application/json" }
+      headers: buildPublikHeaders({ accept: "application/json" })
     });
     const ct = res.headers.get("content-type") || "";
     if (!ct.includes("application/json")) return { insideUrl: null, url: null, configured: false };
@@ -358,7 +416,7 @@ export async function callPublikChat(payload: {
     const res = await fetch(`${base}/api/publik/chat`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: buildPublikHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({
         model: payload.model,
         messages: payload.messages,
@@ -410,7 +468,7 @@ export async function callPublikImage(prompt: string): Promise<PublikCallResult<
     const res = await fetch(`${base}/api/publik/image`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": "application/json" },
+      headers: buildPublikHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({ prompt })
     });
     const ct = res.headers.get("content-type") || "";

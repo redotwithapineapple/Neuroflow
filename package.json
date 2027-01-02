@@ -1,6 +1,6 @@
 {
   "name": "neuroflow",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "type": "module",
   "description": "Free, open-source focus music and ambient sound studio.",
